@@ -1,0 +1,24 @@
+16:46:19  INFO      root  Preflight OK — 5 cycles × 8 candidates (1 carried-over best + 7 new)
+16:46:19  INFO      root  Intermediate eval: disabled (100%% only)
+16:46:19  INFO      root  Training budget: 1500000 steps per candidate
+16:46:19  INFO      root  Eval seeds: [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+16:46:19  INFO      root  Model: gemini-2.5-flash
+16:46:19  INFO      root  Output directory: eureka_results/
+16:46:29  INFO      eureka.loop  Starting EUREKA loop: 5 cycles × 8 candidates
+16:46:29  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16:46:29  INFO      eureka.loop  CYCLE 1 / 5
+16:46:29  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16:46:29  INFO      eureka.loop  LLM batch generation: requesting 8 candidate(s) in a single call (max 8 per underlying API request)
+16:46:29  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+16:47:02  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+16:47:04  INFO      eureka.loop  LLM batch generation: 8/8 candidate(s) valid
+16:47:04  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+16:47:04  INFO      eureka.loop  Training candidate 1  (23 steps × 64 envs × 1000 steps/env) …
+16:59:26  INFO      eureka.loop    ┌─ Periodic eval: candidate 1 @ 100pct (1536000 / 1500000 steps) ─────────────
+17:04:46  INFO      eureka.loop    └─ fitness=-0.5000  completion=0%  lap=DNF  off=0.0%
+17:04:53  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand01.zip
+17:04:53  INFO      eureka.loop  Candidate 1: fitness=-0.5000  completion=0%  lap=DNF  off=0.0%  train_time=1069s  (1 eval checkpoints logged)
+17:04:53  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+17:04:53  INFO      eureka.loop  Training candidate 2  (23 steps × 64 envs × 1000 steps/env) …
+17:17:09  INFO      eureka.loop    ┌─ Periodic eval: candidate 2 @ 100pct (1536000 / 1500000 steps) ─────────────
+17:21:27  WARNING   root  Interrupted by user — saving checkpoint …

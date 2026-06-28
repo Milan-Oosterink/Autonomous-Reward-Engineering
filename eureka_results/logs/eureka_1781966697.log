@@ -1,0 +1,6 @@
+16:44:57  INFO      root  Preflight OK — 5 cycles × 8 candidates (1 carried-over best + 7 new)
+16:44:57  INFO      root  Intermediate eval: disabled (100%% only)
+16:44:57  INFO      root  Training budget: 1500000 steps per candidate
+16:44:57  INFO      root  Eval seeds: [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+16:44:57  INFO      root  Model: gemini-2.5-flash
+16:44:57  INFO      root  Output directory: eureka_results/

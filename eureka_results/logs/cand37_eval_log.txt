@@ -1,0 +1,37 @@
+=== Candidate 37 — Periodic Evaluation Log ===
+total_timesteps = 1,500,000
+eval_seeds      = [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+
+
+────────────────────────────────────────────────────────────
+CHECKPOINT  100%  (1,536,000 / 1,500,000 steps)
+────────────────────────────────────────────────────────────
+=== Candidate 37 | fitness = -0.1402 ===
+
+PERFORMANCE SUMMARY
+  Track completion  : 44.6%  (0/10 laps fully completed)
+  Mean lap time     : — (no lap completed)
+  Off-track fraction: 15.0% of steps (all 4 wheels off road)
+  Mean forward speed: 48.4 m/s  (174.3 km/h)
+  Mean |yaw rate|   : 0.411 rad/s  (ref = 2.0 rad/s)
+
+PER-TRACK BREAKDOWN  (seed | steps | completion | lap_time | off_frac)
+  seed=0        346 steps     57.4%      DNF   14.5% off
+  seed=7        352 steps     39.8%      DNF   14.2% off
+  seed=13       415 steps     63.3%      DNF   16.6% off
+  seed=42       240 steps     14.5%      DNF   20.8% off
+  seed=99       587 steps     67.2%      DNF   18.7% off
+  seed=137      512 steps     58.8%      DNF    9.8% off
+  seed=256      416 steps     35.7%      DNF   12.0% off
+  seed=512      444 steps     44.4%      DNF   11.3% off
+  seed=777      406 steps     48.7%      DNF   12.3% off
+  seed=999      251 steps     16.2%      DNF   19.9% off
+
+REWARD COMPONENT STATISTICS  (mean ± std per step, averaged across seeds)
+  base_reward                   : +0.6911 ± 1.4738
+  contamination_penalty         : -0.0007 ± 0.0016
+  forward_speed_reward          : +0.4236 ± 0.1330
+  lateral_slide_penalty         : -0.0003 ± 0.0007
+  off_track_penalty             : -0.0150 ± 0.0354
+  stable_driving_reward         : +0.1330 ± 0.0344
+  yaw_rate_penalty              : -0.0103 ± 0.0166

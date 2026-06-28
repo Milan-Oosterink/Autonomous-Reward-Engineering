@@ -1,0 +1,329 @@
+22:01:50  INFO      root  Preflight OK — 5 cycles × 16 candidates (1 carried-over best + 15 new)
+22:01:50  INFO      root  Intermediate eval: disabled (100%% only)
+22:01:50  INFO      root  Training budget: 1500000 steps per candidate
+22:01:50  INFO      root  Eval seeds: [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+22:01:50  INFO      root  Model: gemini-2.5-flash
+22:01:50  INFO      root  Output directory: eureka_results/
+22:01:54  INFO      eureka.loop  Starting EUREKA loop: 5 cycles × 16 candidates
+22:01:54  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+22:01:54  INFO      eureka.loop  CYCLE 1 / 5
+22:01:54  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+22:01:54  INFO      eureka.loop  LLM batch generation: requesting 16 candidate(s) in a single call (max 8 per underlying API request, temperature=0.90)
+22:01:54  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+22:02:31  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+22:02:31  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+22:03:15  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+22:03:15  WARNING   eureka.loop  Candidate slot 2: failed validation (reward must be numeric) — dropping
+22:03:15  WARNING   eureka.loop  Candidate slot 4: failed validation (reward must be numeric) — dropping
+22:03:15  WARNING   eureka.loop  Candidate slot 5: failed validation (reward must be numeric) — dropping
+22:03:15  WARNING   eureka.loop  Candidate slot 6: failed validation (reward must be numeric) — dropping
+22:03:15  WARNING   eureka.loop  Candidate slot 7: failed validation ('_DummyEnv' object has no attribute 'TELEMETRY_V_REF') — dropping
+22:03:15  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+22:03:15  WARNING   eureka.loop  Candidate slot 8: response did not parse — dropping
+22:03:15  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+22:03:15  WARNING   eureka.loop  Candidate slot 12: response did not parse — dropping
+22:03:15  WARNING   eureka.loop  Candidate slot 14: failed validation (reward must be numeric) — dropping
+22:03:15  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+22:03:15  WARNING   eureka.loop  Candidate slot 15: response did not parse — dropping
+22:03:15  INFO      eureka.loop  LLM batch generation: 7/16 candidate(s) valid
+22:03:15  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+22:03:15  INFO      eureka.loop  Training candidate 1  (23 steps × 64 envs × 1000 steps/env) …
+22:15:27  INFO      eureka.loop    ┌─ Periodic eval: candidate 1 @ 100pct (1536000 / 1500000 steps) ─────────────
+22:16:00  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+22:16:06  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand01.zip
+22:16:06  INFO      eureka.loop  Candidate 1: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=771s  (1 eval checkpoints logged)
+22:16:06  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+22:16:06  INFO      eureka.loop  Training candidate 2  (23 steps × 64 envs × 1000 steps/env) …
+22:28:12  INFO      eureka.loop    ┌─ Periodic eval: candidate 2 @ 100pct (1536000 / 1500000 steps) ─────────────
+22:33:43  INFO      eureka.loop    └─ fitness=-0.4248  completion=8%  lap=DNF  off=0.0%
+22:33:50  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand02.zip
+22:33:50  INFO      eureka.loop  Candidate 2: fitness=-0.4248  completion=8%  lap=DNF  off=0.0%  train_time=1063s  (1 eval checkpoints logged)
+22:33:50  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+22:33:50  INFO      eureka.loop  Training candidate 3  (23 steps × 64 envs × 1000 steps/env) …
+22:46:03  INFO      eureka.loop    ┌─ Periodic eval: candidate 3 @ 100pct (1536000 / 1500000 steps) ─────────────
+22:50:25  INFO      eureka.loop    └─ fitness=0.4656  completion=78%  lap=22.0s  off=0.0%
+22:50:32  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand03.zip
+22:50:32  INFO      eureka.loop  Candidate 3: fitness=0.4656  completion=78%  lap=22.0s  off=0.0%  train_time=1002s  (1 eval checkpoints logged)
+22:50:32  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+22:50:32  INFO      eureka.loop  Training candidate 4  (23 steps × 64 envs × 1000 steps/env) …
+23:02:34  INFO      eureka.loop    ┌─ Periodic eval: candidate 4 @ 100pct (1536000 / 1500000 steps) ─────────────
+23:03:24  INFO      eureka.loop    └─ fitness=-0.4696  completion=9%  lap=DNF  off=17.9%
+23:03:31  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand04.zip
+23:03:31  INFO      eureka.loop  Candidate 4: fitness=-0.4696  completion=9%  lap=DNF  off=17.9%  train_time=779s  (1 eval checkpoints logged)
+23:03:31  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+23:03:31  INFO      eureka.loop  Training candidate 5  (23 steps × 64 envs × 1000 steps/env) …
+23:15:39  INFO      eureka.loop    ┌─ Periodic eval: candidate 5 @ 100pct (1536000 / 1500000 steps) ─────────────
+23:21:08  INFO      eureka.loop    └─ fitness=-0.4293  completion=7%  lap=DNF  off=0.0%
+23:21:15  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand05.zip
+23:21:15  INFO      eureka.loop  Candidate 5: fitness=-0.4293  completion=7%  lap=DNF  off=0.0%  train_time=1065s  (1 eval checkpoints logged)
+23:21:15  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+23:21:15  INFO      eureka.loop  Training candidate 6  (23 steps × 64 envs × 1000 steps/env) …
+23:33:22  INFO      eureka.loop    ┌─ Periodic eval: candidate 6 @ 100pct (1536000 / 1500000 steps) ─────────────
+23:37:57  INFO      eureka.loop    └─ fitness=-0.4496  completion=7%  lap=DNF  off=4.2%
+23:38:04  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand06.zip
+23:38:04  INFO      eureka.loop  Candidate 6: fitness=-0.4496  completion=7%  lap=DNF  off=4.2%  train_time=1009s  (1 eval checkpoints logged)
+23:38:04  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+23:38:04  INFO      eureka.loop  Training candidate 7  (23 steps × 64 envs × 1000 steps/env) …
+23:50:18  INFO      eureka.loop    ┌─ Periodic eval: candidate 7 @ 100pct (1536000 / 1500000 steps) ─────────────
+23:50:56  INFO      eureka.loop    └─ fitness=-0.4812  completion=9%  lap=DNF  off=23.3%
+23:51:04  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle01_cand07.zip
+23:51:04  INFO      eureka.loop  Candidate 7: fitness=-0.4812  completion=9%  lap=DNF  off=23.3%  train_time=779s  (1 eval checkpoints logged)
+23:51:04  INFO      eureka.loop  Best model copied → eureka_results/models/cycle01_best.zip
+23:51:04  INFO      eureka.loop  Cycle 1 complete — best fitness=0.4656  completion=78%  lap=22.0s
+23:51:04  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+23:51:04  INFO      eureka.loop  CYCLE 2 / 5
+23:51:04  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+23:51:04  INFO      eureka.loop  Carrying best candidate 3 forward as candidate 8
+23:51:04  INFO      eureka.loop  LLM batch generation: requesting 15 candidate(s) in a single call (max 8 per underlying API request, temperature=0.90)
+23:51:04  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+23:51:39  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+23:51:39  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+23:52:16  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+23:52:16  WARNING   eureka.loop  Candidate slot 3: failed validation (reward must be numeric) — dropping
+23:52:16  WARNING   eureka.loop  Candidate slot 4: failed validation (reward must be numeric) — dropping
+23:52:16  WARNING   eureka.loop  Candidate slot 6: failed validation (reward must be numeric) — dropping
+23:52:16  WARNING   eureka.loop  Candidate slot 10: failed validation ('_DummyWheel' object has no attribute 'skid_start') — dropping
+23:52:16  WARNING   eureka.loop  Candidate slot 11: failed validation (reward must be numeric) — dropping
+23:52:16  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+23:52:16  WARNING   eureka.loop  Candidate slot 12: response did not parse — dropping
+23:52:16  WARNING   eureka.loop  Candidate slot 14: failed validation (reward must be numeric) — dropping
+23:52:16  INFO      eureka.loop  LLM batch generation: 8/15 candidate(s) valid
+23:52:16  INFO      eureka.loop  Candidate 8: carried best (fitness=0.4656)
+23:52:16  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+23:52:16  INFO      eureka.loop  Training candidate 9  (23 steps × 64 envs × 1000 steps/env) …
+00:04:29  INFO      eureka.loop    ┌─ Periodic eval: candidate 9 @ 100pct (1536000 / 1500000 steps) ─────────────
+00:05:34  INFO      eureka.loop    └─ fitness=-0.1750  completion=40%  lap=DNF  off=15.4%
+00:05:40  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand09.zip
+00:05:41  INFO      eureka.loop  Candidate 9: fitness=-0.1750  completion=40%  lap=DNF  off=15.4%  train_time=805s  (1 eval checkpoints logged)
+00:05:41  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+00:05:41  INFO      eureka.loop  Training candidate 10  (23 steps × 64 envs × 1000 steps/env) …
+00:18:09  INFO      eureka.loop    ┌─ Periodic eval: candidate 10 @ 100pct (1536000 / 1500000 steps) ─────────────
+00:18:41  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+00:18:48  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand10.zip
+00:18:48  INFO      eureka.loop  Candidate 10: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=788s  (1 eval checkpoints logged)
+00:18:48  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+00:18:48  INFO      eureka.loop  Training candidate 11  (23 steps × 64 envs × 1000 steps/env) …
+00:31:15  INFO      eureka.loop    ┌─ Periodic eval: candidate 11 @ 100pct (1536000 / 1500000 steps) ─────────────
+00:31:47  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+00:31:54  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand11.zip
+00:31:54  INFO      eureka.loop  Candidate 11: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=786s  (1 eval checkpoints logged)
+00:31:54  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+00:31:54  INFO      eureka.loop  Training candidate 12  (23 steps × 64 envs × 1000 steps/env) …
+00:44:10  INFO      eureka.loop    ┌─ Periodic eval: candidate 12 @ 100pct (1536000 / 1500000 steps) ─────────────
+00:45:26  INFO      eureka.loop    └─ fitness=-0.1593  completion=44%  lap=DNF  off=12.3%
+00:45:33  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand12.zip
+00:45:33  INFO      eureka.loop  Candidate 12: fitness=-0.1593  completion=44%  lap=DNF  off=12.3%  train_time=819s  (1 eval checkpoints logged)
+00:45:33  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+00:45:33  INFO      eureka.loop  Training candidate 13  (23 steps × 64 envs × 1000 steps/env) …
+00:58:09  INFO      eureka.loop    ┌─ Periodic eval: candidate 13 @ 100pct (1536000 / 1500000 steps) ─────────────
+00:59:17  INFO      eureka.loop    └─ fitness=-0.1359  completion=46%  lap=DNF  off=14.2%
+00:59:24  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand13.zip
+00:59:24  INFO      eureka.loop  Candidate 13: fitness=-0.1359  completion=46%  lap=DNF  off=14.2%  train_time=831s  (1 eval checkpoints logged)
+00:59:24  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+00:59:24  INFO      eureka.loop  Training candidate 14  (23 steps × 64 envs × 1000 steps/env) …
+01:11:43  INFO      eureka.loop    ┌─ Periodic eval: candidate 14 @ 100pct (1536000 / 1500000 steps) ─────────────
+01:12:51  INFO      eureka.loop    └─ fitness=-0.1323  completion=46%  lap=DNF  off=14.3%
+01:12:58  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand14.zip
+01:12:58  INFO      eureka.loop  Candidate 14: fitness=-0.1323  completion=46%  lap=DNF  off=14.3%  train_time=814s  (1 eval checkpoints logged)
+01:12:58  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+01:12:58  INFO      eureka.loop  Training candidate 15  (23 steps × 64 envs × 1000 steps/env) …
+01:25:27  INFO      eureka.loop    ┌─ Periodic eval: candidate 15 @ 100pct (1536000 / 1500000 steps) ─────────────
+01:31:00  INFO      eureka.loop    └─ fitness=-0.4382  completion=7%  lap=DNF  off=0.0%
+01:31:07  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand15.zip
+01:31:07  INFO      eureka.loop  Candidate 15: fitness=-0.4382  completion=7%  lap=DNF  off=0.0%  train_time=1089s  (1 eval checkpoints logged)
+01:31:07  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+01:31:07  INFO      eureka.loop  Training candidate 16  (23 steps × 64 envs × 1000 steps/env) …
+01:43:26  INFO      eureka.loop    ┌─ Periodic eval: candidate 16 @ 100pct (1536000 / 1500000 steps) ─────────────
+01:46:24  INFO      eureka.loop    └─ fitness=0.5403  completion=88%  lap=21.4s  off=2.9%
+01:46:31  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle02_cand16.zip
+01:46:31  INFO      eureka.loop  Candidate 16: fitness=0.5403  completion=88%  lap=21.4s  off=2.9%  train_time=924s  (1 eval checkpoints logged)
+01:46:31  INFO      eureka.loop  Best model copied → eureka_results/models/cycle02_best.zip
+01:46:31  INFO      eureka.loop  Cycle 2 complete — best fitness=0.5403  completion=88%  lap=21.4s
+01:46:31  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+01:46:31  INFO      eureka.loop  CYCLE 3 / 5
+01:46:31  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+01:46:31  INFO      eureka.loop  Carrying best candidate 16 forward as candidate 17
+01:46:31  INFO      eureka.loop  LLM batch generation: requesting 15 candidate(s) in a single call (max 8 per underlying API request, temperature=0.90)
+01:46:31  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+01:47:05  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+01:47:05  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+01:47:41  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+01:47:41  WARNING   eureka.loop  Candidate slot 2: failed validation (reward must be numeric) — dropping
+01:47:41  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+01:47:41  WARNING   eureka.loop  Candidate slot 3: response did not parse — dropping
+01:47:41  WARNING   eureka.loop  Candidate slot 7: failed validation (reward must be numeric) — dropping
+01:47:41  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+01:47:41  WARNING   eureka.loop  Candidate slot 8: response did not parse — dropping
+01:47:41  WARNING   eureka.loop  Candidate slot 9: failed validation (reward must be numeric) — dropping
+01:47:41  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+01:47:41  WARNING   eureka.loop  Candidate slot 12: response did not parse — dropping
+01:47:41  INFO      eureka.loop  LLM batch generation: 9/15 candidate(s) valid
+01:47:41  INFO      eureka.loop  Candidate 17: carried best (fitness=0.5403)
+01:47:41  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+01:47:41  INFO      eureka.loop  Training candidate 18  (23 steps × 64 envs × 1000 steps/env) …
+02:00:02  INFO      eureka.loop    ┌─ Periodic eval: candidate 18 @ 100pct (1536000 / 1500000 steps) ─────────────
+02:00:44  INFO      eureka.loop    └─ fitness=-0.4201  completion=19%  lap=DNF  off=21.5%
+02:00:51  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand18.zip
+02:00:51  INFO      eureka.loop  Candidate 18: fitness=-0.4201  completion=19%  lap=DNF  off=21.5%  train_time=790s  (1 eval checkpoints logged)
+02:00:51  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+02:00:51  INFO      eureka.loop  Training candidate 19  (23 steps × 64 envs × 1000 steps/env) …
+02:13:17  INFO      eureka.loop    ┌─ Periodic eval: candidate 19 @ 100pct (1536000 / 1500000 steps) ─────────────
+02:13:50  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+02:13:57  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand19.zip
+02:13:57  INFO      eureka.loop  Candidate 19: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=786s  (1 eval checkpoints logged)
+02:13:57  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+02:13:57  INFO      eureka.loop  Training candidate 20  (23 steps × 64 envs × 1000 steps/env) …
+02:26:18  INFO      eureka.loop    ┌─ Periodic eval: candidate 20 @ 100pct (1536000 / 1500000 steps) ─────────────
+02:28:34  INFO      eureka.loop    └─ fitness=0.3533  completion=69%  lap=19.8s  off=7.1%
+02:28:41  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand20.zip
+02:28:41  INFO      eureka.loop  Candidate 20: fitness=0.3533  completion=69%  lap=19.8s  off=7.1%  train_time=884s  (1 eval checkpoints logged)
+02:28:41  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+02:28:41  INFO      eureka.loop  Training candidate 21  (23 steps × 64 envs × 1000 steps/env) …
+02:41:08  INFO      eureka.loop    ┌─ Periodic eval: candidate 21 @ 100pct (1536000 / 1500000 steps) ─────────────
+02:42:13  INFO      eureka.loop    └─ fitness=-0.1451  completion=45%  lap=DNF  off=14.8%
+02:42:20  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand21.zip
+02:42:20  INFO      eureka.loop  Candidate 21: fitness=-0.1451  completion=45%  lap=DNF  off=14.8%  train_time=818s  (1 eval checkpoints logged)
+02:42:20  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+02:42:20  INFO      eureka.loop  Training candidate 22  (23 steps × 64 envs × 1000 steps/env) …
+02:54:41  INFO      eureka.loop    ┌─ Periodic eval: candidate 22 @ 100pct (1536000 / 1500000 steps) ─────────────
+02:57:07  INFO      eureka.loop    └─ fitness=-0.2563  completion=31%  lap=DNF  off=9.6%
+02:57:13  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand22.zip
+02:57:13  INFO      eureka.loop  Candidate 22: fitness=-0.2563  completion=31%  lap=DNF  off=9.6%  train_time=894s  (1 eval checkpoints logged)
+02:57:13  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+02:57:13  INFO      eureka.loop  Training candidate 23  (23 steps × 64 envs × 1000 steps/env) …
+03:09:44  INFO      eureka.loop    ┌─ Periodic eval: candidate 23 @ 100pct (1536000 / 1500000 steps) ─────────────
+03:10:17  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+03:10:23  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand23.zip
+03:10:23  INFO      eureka.loop  Candidate 23: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=790s  (1 eval checkpoints logged)
+03:10:23  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+03:10:23  INFO      eureka.loop  Training candidate 24  (23 steps × 64 envs × 1000 steps/env) …
+03:22:47  INFO      eureka.loop    ┌─ Periodic eval: candidate 24 @ 100pct (1536000 / 1500000 steps) ─────────────
+03:23:20  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+03:23:26  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand24.zip
+03:23:27  INFO      eureka.loop  Candidate 24: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=783s  (1 eval checkpoints logged)
+03:23:27  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+03:23:27  INFO      eureka.loop  Training candidate 25  (23 steps × 64 envs × 1000 steps/env) …
+03:35:43  INFO      eureka.loop    ┌─ Periodic eval: candidate 25 @ 100pct (1536000 / 1500000 steps) ─────────────
+03:36:24  INFO      eureka.loop    └─ fitness=-0.3993  completion=19%  lap=DNF  off=23.1%
+03:36:31  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand25.zip
+03:36:31  INFO      eureka.loop  Candidate 25: fitness=-0.3993  completion=19%  lap=DNF  off=23.1%  train_time=785s  (1 eval checkpoints logged)
+03:36:31  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+03:36:31  INFO      eureka.loop  Training candidate 26  (23 steps × 64 envs × 1000 steps/env) …
+03:48:51  INFO      eureka.loop    ┌─ Periodic eval: candidate 26 @ 100pct (1536000 / 1500000 steps) ─────────────
+03:50:15  INFO      eureka.loop    └─ fitness=0.2277  completion=55%  lap=18.3s  off=11.7%
+03:50:22  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle03_cand26.zip
+03:50:22  INFO      eureka.loop  Candidate 26: fitness=0.2277  completion=55%  lap=18.3s  off=11.7%  train_time=830s  (1 eval checkpoints logged)
+03:50:22  WARNING   eureka.loop  Best model source not found (eureka_results/models/cycle03_cand17_fit+0.5403.zip) — skipping copy
+03:50:22  INFO      eureka.loop  Cycle 3 complete — best fitness=0.5403  completion=88%  lap=21.4s
+03:50:22  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+03:50:22  INFO      eureka.loop  CYCLE 4 / 5
+03:50:22  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+03:50:22  INFO      eureka.loop  Carrying best candidate 17 forward as candidate 27
+03:50:22  INFO      eureka.loop  LLM batch generation: requesting 15 candidate(s) in a single call (max 8 per underlying API request, temperature=0.90)
+03:50:22  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+03:50:58  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+03:50:58  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+03:51:36  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+03:51:36  WARNING   eureka.loop  Candidate slot 0: failed validation (component 'forward_speed_reward' must be float) — dropping
+03:51:36  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+03:51:36  WARNING   eureka.loop  Candidate slot 3: response did not parse — dropping
+03:51:36  WARNING   eureka.loop  Candidate slot 5: failed validation (reward must be numeric) — dropping
+03:51:36  WARNING   eureka.loop  Candidate slot 6: failed validation (reward must be numeric) — dropping
+03:51:36  WARNING   eureka.loop  Candidate slot 7: failed validation (reward must be numeric) — dropping
+03:51:36  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+03:51:36  WARNING   eureka.loop  Candidate slot 8: response did not parse — dropping
+03:51:36  WARNING   eureka.loop  Candidate slot 10: failed validation (reward must be numeric) — dropping
+03:51:36  WARNING   eureka.loop  LLM code extraction failed (unterminated string literal (detected at line 25) (<unknown>, line 25)) — discarding response
+03:51:36  WARNING   eureka.loop  Candidate slot 12: response did not parse — dropping
+03:51:36  WARNING   eureka.loop  Candidate slot 14: failed validation (component 'forward_speed_reward' must be float) — dropping
+03:51:36  INFO      eureka.loop  LLM batch generation: 6/15 candidate(s) valid
+03:51:36  INFO      eureka.loop  Candidate 27: carried best (fitness=0.5403)
+03:51:36  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+03:51:36  INFO      eureka.loop  Training candidate 28  (23 steps × 64 envs × 1000 steps/env) …
+04:03:48  INFO      eureka.loop    ┌─ Periodic eval: candidate 28 @ 100pct (1536000 / 1500000 steps) ─────────────
+04:08:39  INFO      eureka.loop    └─ fitness=0.4603  completion=100%  lap=33.7s  off=0.0%
+04:08:45  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand28.zip
+04:08:45  INFO      eureka.loop  Candidate 28: fitness=0.4603  completion=100%  lap=33.7s  off=0.0%  train_time=1029s  (1 eval checkpoints logged)
+04:08:45  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+04:08:45  INFO      eureka.loop  Training candidate 29  (23 steps × 64 envs × 1000 steps/env) …
+04:21:18  INFO      eureka.loop    ┌─ Periodic eval: candidate 29 @ 100pct (1536000 / 1500000 steps) ─────────────
+04:21:51  INFO      eureka.loop    └─ fitness=-0.4904  completion=9%  lap=DNF  off=27.6%
+04:21:58  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand29.zip
+04:21:58  INFO      eureka.loop  Candidate 29: fitness=-0.4904  completion=9%  lap=DNF  off=27.6%  train_time=792s  (1 eval checkpoints logged)
+04:21:58  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+04:21:58  INFO      eureka.loop  Training candidate 30  (23 steps × 64 envs × 1000 steps/env) …
+04:34:12  INFO      eureka.loop    ┌─ Periodic eval: candidate 30 @ 100pct (1536000 / 1500000 steps) ─────────────
+04:36:33  INFO      eureka.loop    └─ fitness=0.4056  completion=72%  lap=18.9s  off=6.5%
+04:36:41  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand30.zip
+04:36:41  INFO      eureka.loop  Candidate 30: fitness=0.4056  completion=72%  lap=18.9s  off=6.5%  train_time=883s  (1 eval checkpoints logged)
+04:36:41  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+04:36:41  INFO      eureka.loop  Training candidate 31  (23 steps × 64 envs × 1000 steps/env) …
+04:48:59  INFO      eureka.loop    ┌─ Periodic eval: candidate 31 @ 100pct (1536000 / 1500000 steps) ─────────────
+04:53:09  INFO      eureka.loop    └─ fitness=0.5866  completion=96%  lap=26.3s  off=0.0%
+04:53:16  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand31.zip
+04:53:16  INFO      eureka.loop  Candidate 31: fitness=0.5866  completion=96%  lap=26.3s  off=0.0%  train_time=995s  (1 eval checkpoints logged)
+04:53:16  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+04:53:16  INFO      eureka.loop  Training candidate 32  (23 steps × 64 envs × 1000 steps/env) …
+05:05:21  INFO      eureka.loop    ┌─ Periodic eval: candidate 32 @ 100pct (1536000 / 1500000 steps) ─────────────
+05:10:50  INFO      eureka.loop    └─ fitness=-0.4233  completion=8%  lap=DNF  off=0.0%
+05:10:57  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand32.zip
+05:10:57  INFO      eureka.loop  Candidate 32: fitness=-0.4233  completion=8%  lap=DNF  off=0.0%  train_time=1061s  (1 eval checkpoints logged)
+05:10:57  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+05:10:57  INFO      eureka.loop  Training candidate 33  (23 steps × 64 envs × 1000 steps/env) …
+05:23:13  INFO      eureka.loop    ┌─ Periodic eval: candidate 33 @ 100pct (1536000 / 1500000 steps) ─────────────
+05:24:20  INFO      eureka.loop    └─ fitness=-0.1548  completion=45%  lap=DNF  off=17.1%
+05:24:27  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle04_cand33.zip
+05:24:27  INFO      eureka.loop  Candidate 33: fitness=-0.1548  completion=45%  lap=DNF  off=17.1%  train_time=810s  (1 eval checkpoints logged)
+05:24:27  INFO      eureka.loop  Best model copied → eureka_results/models/cycle04_best.zip
+05:24:27  INFO      eureka.loop  Cycle 4 complete — best fitness=0.5866  completion=96%  lap=26.3s
+05:24:27  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+05:24:27  INFO      eureka.loop  CYCLE 5 / 5
+05:24:27  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+05:24:27  INFO      eureka.loop  Carrying best candidate 31 forward as candidate 34
+05:24:27  INFO      eureka.loop  LLM batch generation: requesting 15 candidate(s) in a single call (max 8 per underlying API request, temperature=0.90)
+05:24:27  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+05:25:04  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+05:25:04  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+05:25:58  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 0: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  Candidate slot 1: failed validation (reward must be numeric) — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 2: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 3: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 5: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 6: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 7: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  Candidate slot 8: failed validation (component 'forward_speed_reward' must be float) — dropping
+05:25:58  WARNING   eureka.loop  Candidate slot 10: failed validation ('_DummyEnv' object has no attribute 'TELEMETRY_V_REF') — dropping
+05:25:58  WARNING   eureka.loop  Candidate slot 11: failed validation (reward must be numeric) — dropping
+05:25:58  WARNING   eureka.loop  LLM code extraction failed (invalid syntax (<unknown>, line 1)) — discarding response
+05:25:58  WARNING   eureka.loop  Candidate slot 13: response did not parse — dropping
+05:25:58  WARNING   eureka.loop  Candidate slot 14: failed validation (reward must be numeric) — dropping
+05:25:58  INFO      eureka.loop  LLM batch generation: 3/15 candidate(s) valid
+05:25:58  INFO      eureka.loop  Candidate 34: carried best (fitness=0.5866)
+05:25:58  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+05:25:58  INFO      eureka.loop  Training candidate 35  (23 steps × 64 envs × 1000 steps/env) …
+05:38:06  INFO      eureka.loop    ┌─ Periodic eval: candidate 35 @ 100pct (1536000 / 1500000 steps) ─────────────
+05:43:05  INFO      eureka.loop    └─ fitness=-0.4250  completion=8%  lap=DNF  off=1.7%
+05:43:12  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle05_cand35.zip
+05:43:12  INFO      eureka.loop  Candidate 35: fitness=-0.4250  completion=8%  lap=DNF  off=1.7%  train_time=1034s  (1 eval checkpoints logged)
+05:43:12  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+05:43:12  INFO      eureka.loop  Training candidate 36  (23 steps × 64 envs × 1000 steps/env) …
+05:55:26  INFO      eureka.loop    ┌─ Periodic eval: candidate 36 @ 100pct (1536000 / 1500000 steps) ─────────────
+05:57:37  INFO      eureka.loop    └─ fitness=0.3621  completion=70%  lap=21.6s  off=7.2%
+05:57:43  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle05_cand36.zip
+05:57:43  INFO      eureka.loop  Candidate 36: fitness=0.3621  completion=70%  lap=21.6s  off=7.2%  train_time=871s  (1 eval checkpoints logged)
+05:57:43  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+05:57:43  INFO      eureka.loop  Training candidate 37  (23 steps × 64 envs × 1000 steps/env) …
+06:10:05  INFO      eureka.loop    ┌─ Periodic eval: candidate 37 @ 100pct (1536000 / 1500000 steps) ─────────────
+06:11:12  INFO      eureka.loop    └─ fitness=-0.1402  completion=45%  lap=DNF  off=15.0%
+06:11:19  INFO      eureka.loop  Model weights saved → eureka_results/models/cycle05_cand37.zip
+06:11:19  INFO      eureka.loop  Candidate 37: fitness=-0.1402  completion=45%  lap=DNF  off=15.0%  train_time=816s  (1 eval checkpoints logged)
+06:11:19  WARNING   eureka.loop  Best model source not found (eureka_results/models/cycle05_cand34_fit+0.5866.zip) — skipping copy
+06:11:19  INFO      eureka.loop  Cycle 5 complete — best fitness=0.5866  completion=96%  lap=26.3s
+06:11:19  INFO      root  Total wall time: 489 minutes

@@ -1,0 +1,35 @@
+=== Candidate 9 — Periodic Evaluation Log ===
+total_timesteps = 1,500,000
+eval_seeds      = [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+
+
+────────────────────────────────────────────────────────────
+CHECKPOINT  100%  (1,536,000 / 1,500,000 steps)
+────────────────────────────────────────────────────────────
+=== Candidate 9 | fitness = -0.1750 ===
+
+PERFORMANCE SUMMARY
+  Track completion  : 40.3%  (0/10 laps fully completed)
+  Mean lap time     : — (no lap completed)
+  Off-track fraction: 15.4% of steps (all 4 wheels off road)
+  Mean forward speed: 49.4 m/s  (178.0 km/h)
+  Mean |yaw rate|   : 0.315 rad/s  (ref = 2.0 rad/s)
+
+PER-TRACK BREAKDOWN  (seed | steps | completion | lap_time | off_frac)
+  seed=0        348 steps     57.4%      DNF   14.4% off
+  seed=7        349 steps     38.2%      DNF   14.3% off
+  seed=13       484 steps     56.2%      DNF   26.0% off
+  seed=42       234 steps     14.1%      DNF   21.4% off
+  seed=99       455 steps     54.7%      DNF   11.0% off
+  seed=137      489 steps     58.0%      DNF   10.2% off
+  seed=256      418 steps     34.5%      DNF   12.0% off
+  seed=512      446 steps     40.6%      DNF   11.2% off
+  seed=777      380 steps     33.1%      DNF   13.2% off
+  seed=999      246 steps     15.8%      DNF   20.3% off
+
+REWARD COMPONENT STATISTICS  (mean ± std per step, averaged across seeds)
+  contamination_penalty         : -0.0200 ± 0.0464
+  lateral_slide_penalty         : -0.0018 ± 0.0038
+  off_track_penalty             : -0.0522 ± 0.1112
+  speed_reward                  : +0.1854 ± 0.0615
+  yaw_rate_penalty              : -0.0513 ± 0.0913

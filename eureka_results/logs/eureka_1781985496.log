@@ -1,0 +1,20 @@
+21:58:16  INFO      root  Preflight OK — 5 cycles × 8 candidates (1 carried-over best + 7 new)
+21:58:16  INFO      root  Intermediate eval: disabled (100%% only)
+21:58:16  INFO      root  Training budget: 1500000 steps per candidate
+21:58:16  INFO      root  Eval seeds: [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+21:58:16  INFO      root  Model: gemini-2.5-flash
+21:58:16  INFO      root  Output directory: eureka_results/
+21:58:21  INFO      eureka.loop  Starting EUREKA loop: 5 cycles × 8 candidates
+21:58:21  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+21:58:21  INFO      eureka.loop  CYCLE 1 / 5
+21:58:21  INFO      eureka.loop  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+21:58:21  INFO      eureka.loop  LLM batch generation: requesting 8 candidate(s) in a single call (max 16 per underlying API request, temperature=0.90)
+21:58:21  INFO      google_genai.models  AFC is enabled with max remote calls: 10.
+21:58:58  INFO      httpx  HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent "HTTP/1.1 200 OK"
+21:58:58  WARNING   eureka.loop  Candidate slot 2: failed validation (reward must be numeric) — dropping
+21:58:58  WARNING   eureka.loop  Candidate slot 4: failed validation (reward must be numeric) — dropping
+21:58:58  WARNING   eureka.loop  Candidate slot 7: failed validation (reward must be numeric) — dropping
+21:58:58  INFO      eureka.loop  LLM batch generation: 5/8 candidate(s) valid
+21:58:58  INFO      eureka.reward_wrapper  Reward function written to _active_reward_fn.py
+21:58:58  INFO      eureka.loop  Training candidate 1  (23 steps × 64 envs × 1000 steps/env) …
+21:59:07  WARNING   root  Interrupted by user — saving checkpoint …

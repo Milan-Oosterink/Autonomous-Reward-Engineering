@@ -1,0 +1,1726 @@
+You are an expert in reinforcement learning reward engineering for autonomous vehicle control. Your task is to write Python reward functions for a 2-D top-down car-racing environment built with Box2D and Gymnasium.
+
+The complete source code for the environment physics and simulation is provided below. Read it carefully and use it directly: there is NO pre-computed info dictionary in this mode. Your reward function receives the raw `car` and `env` objects from the live simulation and must extract any signal it needs (speed, yaw rate, wheel contact, track progress, steering angle, etc.) directly from their attributes and methods, exactly as the environment's own code does. The modules car_dynamics_advanced and car_racing_advanced are already imported
+and available as global names inside your function, so you do not need to import them yourself. You may reference any class, function, or constant defined in them (e.g. car_dynamics_advanced.PACEJKA_B_LAT, car_racing_advanced.TRACK_WIDTH).
+
+# ══ car_dynamics_advanced.py ══
+```python
+"""
+Top-down car dynamics simulation with more advanced physics.
+
+Additions over the base implementation:
+
+1. Pacejka Magic Formula
+
+2. Dynamic weight transfer / suspension
+
+3. Tyre contamination
+
+Original simulation by Oleg Klimov
+"""
+
+import math
+
+import Box2D
+import numpy as np
+
+from gymnasium.error import DependencyNotInstalled
+
+try:
+    from Box2D.b2 import fixtureDef, polygonShape, revoluteJointDef
+except ImportError as e:
+    raise DependencyNotInstalled(
+        'Box2D is not installed, you can install it by run `pip install swig` followed by `pip install "gymnasium[box2d]"`'
+    ) from e
+
+
+# variables
+SIZE = 0.02
+ENGINE_POWER = 100000000 * SIZE * SIZE
+WHEEL_MOMENT_OF_INERTIA = 4000 * SIZE * SIZE
+FRICTION_LIMIT = (
+    1000000 * SIZE * SIZE
+)  # friction ~= mass ~= size^2 (calculated implicitly using density)
+WHEEL_R = 27
+WHEEL_W = 14
+
+WHEELPOS = [(-55, +80), (+55, +80), (-55, -82), (+55, -82)]
+HULL_POLY1 = [(-60, +130), (+60, +130), (+60, +110), (-60, +110)]
+HULL_POLY2 = [(-15, +120), (+15, +120), (+20, +20), (-20, 20)]
+HULL_POLY3 = [
+    (+25, +20), (+50, -10), (+50, -40), (+20, -90),
+    (-20, -90), (-50, -40), (-50, -10), (-25, +20),
+]
+HULL_POLY4 = [(-50, -120), (+50, -120), (+50, -90), (-50, -90)]
+
+WHEEL_COLOR = (0.000, 0.000, 0.000)
+WHEEL_WHITE = (77, 77, 77)
+# mud colours
+MUD_COLOUR_F = (102 / 255, 102 / 255, 0.0) # small brown tint for brownifying the wheel
+MUD_COLOR = (102, 102, 0)
+
+
+# Pacejka Magic Formula variables
+
+# longitudinal (drive / brake)
+PACEJKA_B_LON = 11.0
+PACEJKA_C_LON = 1.69
+PACEJKA_D_LON = 1.0
+PACEJKA_E_LON = 0.97
+
+# lateral (cornering)
+PACEJKA_B_LAT = 7.0
+PACEJKA_C_LAT = 1.9
+PACEJKA_D_LAT = 0.72
+PACEJKA_E_LAT = 0.90
+
+# minimum speed value used so the lateral slip angle does not go to infinity at low speeds
+V_MIN = 0.5 # world-units / s
+
+# speed below which tyre forces are blended to zero
+# to stop instability at low speeds at low simulation rates
+V_BLEND = 1.5   # world-units / s
+
+
+# ----- weight transfer / suspension ----------------------------------------------
+# static normal load per wheel (45 % front, 55 % rear)
+STATIC_LOAD = [
+    FRICTION_LIMIT * 0.90,   # [0] front-left
+    FRICTION_LIMIT * 0.90,   # [1] front-right
+    FRICTION_LIMIT * 1.10,   # [2] rear-left
+    FRICTION_LIMIT * 1.10,   # [3] rear-right
+]
+
+# wheelbase and track width in world units used for weight transfer calculations
+# calculated from wheelpos
+WHEELBASE = (WHEELPOS[0][1] - WHEELPOS[2][1]) * SIZE
+TRACK_WIDTH = (WHEELPOS[1][0] - WHEELPOS[0][0]) * SIZE
+
+# virtual mass used exclusively for weight transfer calculations
+VIRTUAL_MASS = 60.0 
+CG_HEIGHT = 0.30 # center of gravity height in world units
+
+LON_WT_COEFF = VIRTUAL_MASS * CG_HEIGHT / WHEELBASE
+LAT_WT_COEFF = VIRTUAL_MASS * CG_HEIGHT / TRACK_WIDTH
+
+# exponential moving-average coefficient for the acceleration smoother
+ACCEL_ALPHA = 0.25 # weight of the current sample
+
+# tyre contamination
+CONTAMINATION_RATE = 2.0   # contamination increase per second while off track
+CLEANING_RATE = 0.4     # contamination decrease per second while on track
+MAX_GRIP_LOSS = 0.35    # max grip reduction at max contamination
+
+# pacejka helper
+
+def pacejka(
+    slip: float,
+    F_z: float,
+    B: float, C: float, D: float, E: float,
+    mu: float,
+) -> float:
+    D_eff = D * F_z * mu
+    phi = B * slip - E * (B * slip - math.atan(B * slip))
+    return D_eff * math.sin(C * math.atan(phi))
+
+
+class Car:
+    def __init__(self, world: Box2D.b2World, init_angle: float, init_x: float, init_y: float):
+        self.world = world
+
+        self.hull: Box2D.b2Body = self.world.CreateDynamicBody(
+            position=(init_x, init_y),
+            angle=init_angle,
+            # cleaned this up a bit
+            fixtures=[
+                fixtureDef(
+                    shape=polygonShape(
+                        vertices=[(x * SIZE, y * SIZE) for x, y in poly]
+                    ),
+                    density=1.0,
+                )
+                for poly in (HULL_POLY1, HULL_POLY2, HULL_POLY3, HULL_POLY4) 
+            ],
+        )
+        self.hull.color = (0.0, 0.0, 0.8) # blue car
+
+        self.wheels = []
+        self.fuel_spent = 0.0
+
+        WHEEL_POLY = [
+            (-WHEEL_W, +WHEEL_R),
+            (+WHEEL_W, +WHEEL_R),
+            (+WHEEL_W, -WHEEL_R),
+            (-WHEEL_W, -WHEEL_R),
+        ]
+
+        for wx, wy in WHEELPOS:
+            front_k = 1.0 if wy > 0 else 1.0 # fascinating but I'll leave it
+            w = self.world.CreateDynamicBody(
+                position=(init_x + wx * SIZE, init_y + wy * SIZE),
+                angle=init_angle,
+                fixtures=fixtureDef(
+                    shape=polygonShape(
+                        vertices=[
+                            (x * front_k * SIZE, y * front_k * SIZE)
+                            for x, y in WHEEL_POLY
+                        ]
+                    ),
+                    density=0.1,
+                    categoryBits=0x0020,
+                    maskBits=0x001,
+                    restitution=0.0,
+                ),
+            )
+            w.wheel_rad = front_k * WHEEL_R * SIZE
+            w.color = WHEEL_COLOR
+            w.gas = 0.0
+            w.brake = 0.0
+            w.steer = 0.0
+            w.phase = 0.0  # wheel angle
+            w.omega = 0.0  # angular velocity
+            w.contamination = 0.0 # 0 = clean, 1 = fully contaminated
+            w.skid_start = None
+            w.skid_particle = None
+
+            rjd = revoluteJointDef(
+                bodyA=self.hull,
+                bodyB=w,
+                localAnchorA=(wx * SIZE, wy * SIZE),
+                localAnchorB=(0, 0),
+                enableMotor=True,
+                enableLimit=True,
+                maxMotorTorque=180 * 900 * SIZE * SIZE,
+                motorSpeed=0,
+                lowerAngle=-0.4,
+                upperAngle=+0.4,
+            )
+            w.joint = self.world.CreateJoint(rjd)
+            w.tiles = set()
+            w.userData = w
+            self.wheels.append(w)
+
+        self.drawlist  = self.wheels + [self.hull]
+        self.particles: list = []
+
+        # weight transfer state
+        # low-pass-filtered hull acceleration (in world frame)
+        self._prev_hull_vel = np.zeros(2)
+        self._accel_smooth = np.zeros(2)
+
+
+    def gas(self, gas):
+        """control: rear wheel drive
+
+        Args:
+            gas (float): How much gas gets applied. Gets clipped between 0 and 1.
+        """
+        gas = np.clip(gas, 0, 1)
+        for w in self.wheels[2:4]:
+            diff = gas - w.gas
+            if diff > 0.1:
+                diff = 0.1  # gradually increase, but stop immediately
+            w.gas += diff
+
+    def brake(self, b):
+        """control: brake
+
+        Args:
+            b (0..1): Degree to which the brakes are applied. More than 0.9 blocks the wheels to zero rotation
+        """
+        for w in self.wheels:
+            w.brake = b
+
+    def steer(self, s):
+        """control: steer
+
+        Args:
+            s (-1..1): target position, it takes time to rotate steering wheel from side-to-side
+        """
+        self.wheels[0].steer = s
+        self.wheels[1].steer = s
+
+    def step(self, dt: float) -> None:
+        """Advance the car physics by one time step of length dt (seconds)."""
+
+        # steering
+        for w in self.wheels:
+            dir = np.sign(w.steer - w.joint.angle)
+            val = abs(w.steer - w.joint.angle)
+            w.joint.motorSpeed = dir * min(50.0 * val, 3.0)
+
+        # weight transfer
+        # approximate hull acceleration as dv/dt, smoothed by a low-pass filter
+        hull_vel = np.array([self.hull.linearVelocity[0], self.hull.linearVelocity[1]])
+        a_raw = (hull_vel - self._prev_hull_vel) / dt
+        self._accel_smooth = (
+            (1.0 - ACCEL_ALPHA) * self._accel_smooth + ACCEL_ALPHA * a_raw
+        )
+        self._prev_hull_vel = hull_vel.copy()
+
+        # project acceleration onto the car's body axes
+        hull_front_vector  = np.array(self.hull.GetWorldVector((0, 1))) # forward
+        hull_side_vector = np.array(self.hull.GetWorldVector((1, 0))) # right
+        a_long    = float(np.dot(self._accel_smooth, hull_front_vector))
+        a_lat     = float(np.dot(self._accel_smooth, hull_side_vector))
+
+        # calculate normal loads with weight transfer
+        wheel_loads = self.calculate_wheel_loads(a_long, a_lat)
+
+        # per-wheel tyre physics
+        for i, w in enumerate(self.wheels):
+            F_z = wheel_loads[i]
+            on_track = len(w.tiles) > 0 # if the wheel is touching any track tiles, it's on-track
+
+            # contamination calculation
+            if on_track:
+                w.contamination = max(0.0, w.contamination - CLEANING_RATE * dt)
+            else:
+                w.contamination = min(1.0, w.contamination + CONTAMINATION_RATE * dt)
+
+            # simple wheel colour blend, can probably be done better
+            c = w.contamination
+            w.color = (
+                WHEEL_COLOR[0] * (1.0 - c) + MUD_COLOUR_F[0] * c,
+                WHEEL_COLOR[1] * (1.0 - c) + MUD_COLOUR_F[1] * c,
+                WHEEL_COLOR[2] * (1.0 - c) + MUD_COLOUR_F[2] * c,
+            )
+
+            # surface grip
+            surface_mu = 0.5  # off-track
+            for tile in w.tiles:
+                # temporary fix for less grip on tarmac
+                surface_mu = max(surface_mu, tile.road_friction * 0.75) # on-track
+
+            # contamination grip
+            contamination_factor = 1.0 - MAX_GRIP_LOSS * w.contamination
+            final_mu = surface_mu * contamination_factor
+
+            # WHEEL_MOMENT_OF_INERTIA*np.square(w.omega)/2 = E -- energy
+            # WHEEL_MOMENT_OF_INERTIA*w.omega * domega/dt = dE/dt = W -- power
+            # domega = dt*W/WHEEL_MOMENT_OF_INERTIA/w.omega
+
+            # add small coef not to divide by zero
+
+            w.omega += (
+                dt
+                * ENGINE_POWER
+                * w.gas
+                / WHEEL_MOMENT_OF_INERTIA
+                / (abs(w.omega) + 5.0)
+            )
+            self.fuel_spent += dt * ENGINE_POWER * w.gas
+
+           
+            if w.brake >= 0.9:
+                w.omega = 0
+            elif w.brake > 0:
+                BRAKE_FORCE = 15  # radians per second
+                dir = -np.sign(w.omega)
+                val = BRAKE_FORCE * w.brake
+                if abs(val) > abs(w.omega):
+                    val = abs(w.omega)  # low speed => same as = 0
+                w.omega += dir * val
+
+            w.phase += w.omega * dt
+
+            # pacejka slip calculations
+            forward = w.GetWorldVector((0, 1))
+            side = w.GetWorldVector((1, 0))
+            v = w.linearVelocity    # wheel velocity vector
+            vf = forward[0] * v[0] + forward[1] * v[1]  # forward component
+            vs = side[0] * v[0] + side[1] * v[1]    # right component
+            vr = w.omega * w.wheel_rad  # tyre peripheral (surface) velocity
+
+            # fix for low speed instability
+            # at very low speeds clamp to V_MIN so the slip ratios don't blow up
+            v_ref = max(abs(vf), V_MIN)
+
+            # longitudinal slip ratio kappa
+            kappa = float(np.clip((vr - vf) / v_ref, -1.5, 3.0))
+
+            # lateral slip angle alpha (radians)
+            # alpha < 0 when the tyre is sliding rightward, > 0 when sliding leftward
+            # to make the pacejka output naturally oppose the motion
+            alpha = math.atan2(-vs, v_ref)
+
+            # smoothly scale tyre forces to zero as the velocity of the tyre contact patch approaches zero
+            # this prevents weird oscillations
+            v_total = math.hypot(vf, vs)
+            v_eff_lon = max(v_total, abs(vr))
+
+            def smoothstep(x: float) -> float:
+                t = min(max(x, 0.0), 1.0)
+                return t * t * (3.0 - 2.0 * t)
+
+            blend_lat = smoothstep(v_total / V_BLEND)
+            blend_lon = smoothstep(v_eff_lon / V_BLEND)
+
+            # --- pacejka forces -----------------------------------------------
+            F_lon = pacejka(
+                kappa, F_z,
+                PACEJKA_B_LON, PACEJKA_C_LON, PACEJKA_D_LON, PACEJKA_E_LON,
+                final_mu,
+            ) * blend_lon
+            F_lat = pacejka(
+                alpha, F_z,
+                PACEJKA_B_LAT, PACEJKA_C_LAT, PACEJKA_D_LAT, PACEJKA_E_LAT,
+                final_mu,
+            ) * blend_lat
+
+            # both lat and lon forces are bounded by Fz * mu, but their sum can reach sqrt 2 * Fz * mu
+            # when both are simultaneously at their maximum values.
+            # we need to normalise both forces to stay within the friction limit
+            F_peak = F_z * final_mu # peak force the tyre is allowed to exert on the road surface
+            F_sq = F_lon ** 2 + F_lat ** 2
+            if F_peak > 0 and F_sq > F_peak ** 2: # if we're above the friction limit, scale back to the limit
+                scale = F_peak / math.sqrt(F_sq)
+                F_lon *= scale
+                F_lat *= scale
+                F_sq = F_peak ** 2 # update for skid test below
+
+            # skid particles
+            grass = not on_track
+            # trigger a skid trace when the tyre is working above 70 % of its available grip 
+            if F_peak > 0 and F_sq > (0.7 * F_peak) ** 2:
+                if (
+                    w.skid_particle
+                    and w.skid_particle.grass == grass
+                    and len(w.skid_particle.poly) < 30
+                ):
+                    w.skid_particle.poly.append((w.position[0], w.position[1]))
+                elif w.skid_start is None:
+                    w.skid_start = w.position
+                else:
+                    w.skid_particle = self._create_particle(
+                        w.skid_start, w.position, grass
+                    )
+                    w.skid_start = None
+            else:
+                w.skid_start = None
+                w.skid_particle = None
+
+            # use the longitudinal force to update the wheel's angular velocity
+            w.omega -= dt * F_lon * w.wheel_rad / WHEEL_MOMENT_OF_INERTIA
+
+            w.ApplyForceToCenter(
+                (
+                    F_lat  * side[0] + F_lon * forward[0],
+                    F_lat  * side[1] + F_lon * forward[1],
+                ),
+                True,
+            )
+
+    # weight transfer helper function
+    def calculate_wheel_loads(self, a_long: float, a_lat: float) -> list:
+        d_long = LON_WT_COEFF * a_long
+        d_lat  = LAT_WT_COEFF * a_lat
+
+        loads = [
+            STATIC_LOAD[0] - d_long * 0.5 - d_lat * 0.5,   # FL
+            STATIC_LOAD[1] - d_long * 0.5 + d_lat * 0.5,   # FR
+            STATIC_LOAD[2] + d_long * 0.5 - d_lat * 0.5,   # RL
+            STATIC_LOAD[3] + d_long * 0.5 + d_lat * 0.5,   # RR
+        ]
+        return [max(0.0, fz) for fz in loads]
+
+    def draw(self, surface, zoom, translation, angle, draw_particles=True):
+        import pygame.draw
+
+        if draw_particles:
+            for p in self.particles:
+                poly = [pygame.math.Vector2(c).rotate_rad(angle) for c in p.poly]
+                poly = [
+                    (
+                        coords[0] * zoom + translation[0],
+                        coords[1] * zoom + translation[1],
+                    )
+                    for coords in poly
+                ]
+                pygame.draw.lines(
+                    surface, color=p.color, points=poly, width=2, closed=False
+                )
+
+        for obj in self.drawlist:
+            for f in obj.fixtures:
+                trans = f.body.transform
+                path = [trans * v for v in f.shape.vertices]
+                path = [(coords[0], coords[1]) for coords in path]
+                path = [pygame.math.Vector2(c).rotate_rad(angle) for c in path]
+                path = [
+                    (
+                        coords[0] * zoom + translation[0],
+                        coords[1] * zoom + translation[1],
+                    )
+                    for coords in path
+                ]
+                color = [int(c * 255) for c in obj.color]
+
+                pygame.draw.polygon(surface, color=color, points=path)
+
+                if "phase" not in obj.__dict__:
+                    continue
+                a1 = obj.phase
+                a2 = obj.phase + 1.2  # radians
+                s1 = math.sin(a1)
+                s2 = math.sin(a2)
+                c1 = math.cos(a1)
+                c2 = math.cos(a2)
+                if s1 > 0 and s2 > 0:
+                    continue
+                if s1 > 0:
+                    c1 = np.sign(c1)
+                if s2 > 0:
+                    c2 = np.sign(c2)
+                white_poly = [
+                    (-WHEEL_W * SIZE, +WHEEL_R * c1 * SIZE),
+                    (+WHEEL_W * SIZE, +WHEEL_R * c1 * SIZE),
+                    (+WHEEL_W * SIZE, +WHEEL_R * c2 * SIZE),
+                    (-WHEEL_W * SIZE, +WHEEL_R * c2 * SIZE),
+                ]
+                white_poly = [trans * v for v in white_poly]
+
+                white_poly = [(coords[0], coords[1]) for coords in white_poly]
+                white_poly = [
+                    pygame.math.Vector2(c).rotate_rad(angle) for c in white_poly
+                ]
+                white_poly = [
+                    (
+                        coords[0] * zoom + translation[0],
+                        coords[1] * zoom + translation[1],
+                    )
+                    for coords in white_poly
+                ]
+                pygame.draw.polygon(surface, color=WHEEL_WHITE, points=white_poly)
+
+    def _create_particle(self, point1, point2, grass):
+        class Particle:
+            pass
+
+        p = Particle()
+        p.color = WHEEL_COLOR if not grass else MUD_COLOR
+        p.ttl = 1
+        p.poly = [(point1[0], point1[1]), (point2[0], point2[1])]
+        p.grass = grass
+        self.particles.append(p)
+        while len(self.particles) > 30:
+            self.particles.pop(0)
+        return p
+
+    def destroy(self):
+        self.world.DestroyBody(self.hull)
+        self.hull = None
+        for w in self.wheels:
+            self.world.DestroyBody(w)
+        self.wheels = []
+
+```
+
+# ══ car_racing_advanced.py ══
+```python
+__credits__ = ["Andrea PIERRÉ"]
+
+import math
+
+import numpy as np
+
+import gymnasium as gym
+from gymnasium import spaces
+# custom car dynamics
+from car_dynamics_advanced import Car
+from gymnasium.error import DependencyNotInstalled, InvalidAction
+from gymnasium.utils import EzPickle
+
+try:
+    import Box2D
+    from Box2D.b2 import contactListener, fixtureDef, polygonShape
+except ImportError as e:
+    raise DependencyNotInstalled(
+        'Box2D is not installed, you can install it by run `pip install swig` followed by `pip install "gymnasium[box2d]"`'
+    ) from e
+
+try:
+    # As pygame is necessary for using the environment (reset and step) even without a render mode
+    #   therefore, pygame is a necessary import for the environment.
+    import pygame
+    from pygame import gfxdraw
+except ImportError as e:
+    raise DependencyNotInstalled(
+        'pygame is not installed, run `pip install "gymnasium[box2d]"`'
+    ) from e
+
+
+STATE_W = 96  # less than Atari 160x192
+STATE_H = 96
+VIDEO_W = 600
+VIDEO_H = 400
+WINDOW_W = 1000
+WINDOW_H = 800
+
+SCALE = 6.0  # Track scale
+TRACK_RAD = 900 / SCALE  # Track is heavily morphed circle with this radius
+PLAYFIELD = 2000 / SCALE  # Game over boundary
+FPS = 50  # Frames per second
+
+# number of physics sub-steps per observation step.
+PHYSICS_SUB_STEPS = 4
+ZOOM = 2.7  # Camera zoom
+ZOOM_FOLLOW = True  # Set to False for fixed view (don't use zoom)
+
+# lidar observation parameters
+N_LIDAR_RAYS = 16
+N_TELEMETRY  = 12
+N_OBS_VECTOR = N_LIDAR_RAYS + N_TELEMETRY
+
+RAYS = np.linspace(-90, 90, 16)
+
+LIDAR_ANGLES_RAD: tuple = tuple(
+    np.deg2rad(RAYS)
+)
+
+# individual max detection ranges (world units)
+LIDAR_RANGES: tuple = (
+    (50.0,) * 16
+)
+
+# upper bounds for vector telemetry values, used for normalisation
+TELEMETRY_V_REF   = 80.0    # world units/s
+TELEMETRY_YAW_REF = 4.0     # rad/s
+TELEMETRY_W_REF   = 50.0    # rad/s
+
+
+TRACK_DETAIL_STEP = 21 / SCALE
+TRACK_TURN_RATE = 0.31
+TRACK_WIDTH = 40 / SCALE
+BORDER = 8 / SCALE
+BORDER_MIN_COUNT = 4
+GRASS_DIM = PLAYFIELD / 20.0
+MAX_SHAPE_DIM = (
+    max(GRASS_DIM, TRACK_WIDTH, TRACK_DETAIL_STEP) * math.sqrt(2) * ZOOM * SCALE
+)
+
+
+class FrictionDetector(contactListener):
+    def __init__(self, env, lap_complete_percent):
+        contactListener.__init__(self)
+        self.env = env
+        self.lap_complete_percent = lap_complete_percent
+
+    def BeginContact(self, contact):
+        self._contact(contact, True)
+
+    def EndContact(self, contact):
+        self._contact(contact, False)
+
+    def _contact(self, contact, begin):
+        tile = None
+        obj = None
+        u1 = contact.fixtureA.body.userData
+        u2 = contact.fixtureB.body.userData
+        if u1 and "road_friction" in u1.__dict__:
+            tile = u1
+            obj = u2
+        if u2 and "road_friction" in u2.__dict__:
+            tile = u2
+            obj = u1
+        if not tile:
+            return
+
+        # inherit tile color from env
+        tile.color[:] = self.env.road_color
+        if not obj or "tiles" not in obj.__dict__:
+            return
+        if begin:
+            obj.tiles.add(tile)
+            if not tile.road_visited:
+                tile.road_visited = True
+                self.env.reward += 1000.0 / len(self.env.track)
+                self.env.tile_visited_count += 1
+
+                # Lap is considered completed if enough % of the track was covered
+                if (
+                    tile.idx == 0
+                    and self.env.tile_visited_count / len(self.env.track)
+                    > self.lap_complete_percent
+                ):
+                    self.env.new_lap = True
+        else:
+            obj.tiles.remove(tile)
+
+
+class CarRacingAdvanced(gym.Env, EzPickle):
+    """
+    ## Description
+    The easiest control task to learn from pixels - a top-down
+    racing environment. The generated track is random every episode.
+
+    Some indicators are shown at the bottom of the window along with the
+    state RGB buffer. From left to right: true speed, four ABS sensors,
+    steering wheel position, and gyroscope.
+    To play yourself (it's rather fast for humans), type:
+    ```shell
+    python gymnasium/envs/box2d/car_racing.py
+    ```
+    Remember: it's a powerful rear-wheel drive car - don't press the accelerator
+    and turn at the same time.
+
+    ## Action Space
+    If continuous there are 3 actions :
+    - 0: steering, -1 is full left, +1 is full right
+    - 1: gas
+    - 2: braking
+
+    If discrete there are 5 actions:
+    - 0: do nothing
+    - 1: steer right
+    - 2: steer left
+    - 3: gas
+    - 4: brake
+
+    ## Observation Space
+
+    A top-down 96x96 RGB image of the car and race track.
+
+    ## Rewards
+    The reward is -0.1 every frame and +1000/N for every track tile visited, where N is the total number of tiles
+     visited in the track. For example, if you have finished in 732 frames, your reward is 1000 - 0.1*732 = 926.8 points.
+
+    ## Starting State
+    The car starts at rest in the center of the road.
+
+    ## Episode Termination
+    The episode finishes when all the tiles are visited. The car can also go outside the playfield -
+     that is, far off the track, in which case it will receive -100 reward and die.
+
+    ## Arguments
+
+    ```python
+    >>> import gymnasium as gym
+    >>> env = gym.make("CarRacing-v3", render_mode="rgb_array", lap_complete_percent=0.95, domain_randomize=False, continuous=False)
+    >>> env
+    <TimeLimit<OrderEnforcing<PassiveEnvChecker<CarRacing<CarRacing-v3>>>>>
+
+    ```
+
+    * `lap_complete_percent=0.95` dictates the percentage of tiles that must be visited by
+     the agent before a lap is considered complete.
+
+    * `domain_randomize=False` enables the domain randomized variant of the environment.
+     In this scenario, the background and track colours are different on every reset.
+
+    * `continuous=True` specifies if the agent has continuous (true) or discrete (false) actions.
+     See action space section for a description of each.
+
+    ## Reset Arguments
+
+    Passing the option `options["randomize"] = True` will change the current colour of the environment on demand.
+    Correspondingly, passing the option `options["randomize"] = False` will not change the current colour of the environment.
+    `domain_randomize` must be `True` on init for this argument to work.
+
+    ```python
+    >>> import gymnasium as gym
+    >>> env = gym.make("CarRacing-v3", domain_randomize=True)
+
+    # normal reset, this changes the colour scheme by default
+    >>> obs, _ = env.reset()
+
+    # reset with colour scheme change
+    >>> randomize_obs, _ = env.reset(options={"randomize": True})
+
+    # reset with no colour scheme change
+    >>> non_random_obs, _ = env.reset(options={"randomize": False})
+
+    ```
+
+    ## Version History
+    - v2: Change truncation to termination when finishing the lap (1.0.0)
+    - v1: Change track completion logic and add domain randomization (0.24.0)
+    - v0: Original version
+
+    ## References
+    - Chris Campbell (2014), http://www.iforce2d.net/b2dtut/top-down-car.
+
+    ## Credits
+    Created by Oleg Klimov
+    """
+
+    metadata = {
+        "render_modes": [
+            "human",
+            "rgb_array",
+            "state_pixels",
+        ],
+        "render_fps": FPS,
+    }
+
+    def __init__(
+        self,
+        render_mode: str | None = None,
+        verbose: bool = False,
+        lap_complete_percent: float = 0.95,
+        domain_randomize: bool = False,
+        continuous: bool = True,
+        obs_type: str = "pixels", # choice between pixel array and lidar sensors
+        render_lidar: bool = False, # whether to render lidar rays (independent of obs_type)
+    ):
+        assert obs_type in ("pixels", "vector"), (
+            f"obs_type must be 'pixels' or 'vector', got {obs_type!r}"
+        )
+        EzPickle.__init__(
+            self,
+            render_mode,
+            verbose,
+            lap_complete_percent,
+            domain_randomize,
+            continuous,
+            obs_type,
+            render_lidar,
+        )
+        self.obs_type     = obs_type
+        self.render_lidar = render_lidar
+        self.edge_segments: list = []  # used for ray collision detection, populated by reset()
+        self.continuous = continuous
+        self.domain_randomize = domain_randomize
+        self.lap_complete_percent = lap_complete_percent
+        self._init_colors()
+
+        self.contactListener_keepref = FrictionDetector(self, self.lap_complete_percent)
+        self.world = Box2D.b2World((0, 0), contactListener=self.contactListener_keepref)
+        self.screen: pygame.Surface | None = None
+        self.surf = None
+        self.clock = None
+        self.isopen = True
+        self.invisible_state_window = None
+        self.invisible_video_window = None
+        self.road = None
+        self.car: Car | None = None
+        self.reward = 0.0
+        self.prev_reward = 0.0
+        self.verbose = verbose
+        self.new_lap = False
+        self.fd_tile = fixtureDef(
+            shape=polygonShape(vertices=[(0, 0), (1, 0), (1, -1), (0, -1)])
+        )
+
+        # This will throw a warning in tests/envs/test_envs in utils/env_checker.py as the space is not symmetric
+        #   or normalised however this is not possible here so ignore
+        if self.continuous:
+            self.action_space = spaces.Box(
+                np.array([-1, 0, 0]).astype(np.float32),
+                np.array([+1, +1, +1]).astype(np.float32),
+            )  # steer, gas, brake
+        else:
+            self.action_space = spaces.Discrete(5)
+            # do nothing, right, left, gas, brake
+
+        # custom observation space for lidar sensors + telemetry vector
+        if self.obs_type == "vector":
+            self.observation_space = spaces.Box(
+                low=-np.inf, high=np.inf, shape=(N_OBS_VECTOR,), dtype=np.float32
+            )
+        else:
+            self.observation_space = spaces.Box(
+                low=0, high=255, shape=(STATE_H, STATE_W, 3), dtype=np.uint8
+            )
+
+        self.render_mode = render_mode
+
+    def _destroy(self):
+        if not self.road:
+            return
+        for t in self.road:
+            self.world.DestroyBody(t)
+        self.road = []
+        assert self.car is not None
+        self.car.destroy()
+
+    def _init_colors(self):
+        if self.domain_randomize:
+            # domain randomize the bg and grass colour
+            self.road_color = self.np_random.uniform(0, 210, size=3)
+
+            self.bg_color = self.np_random.uniform(0, 210, size=3)
+
+            self.grass_color = np.copy(self.bg_color)
+            idx = self.np_random.integers(3)
+            self.grass_color[idx] += 20
+        else:
+            # default colours
+            self.road_color = np.array([102, 102, 102])
+            self.bg_color = np.array([102, 204, 102])
+            self.grass_color = np.array([102, 230, 102])
+
+    def _reinit_colors(self, randomize):
+        assert self.domain_randomize, (
+            "domain_randomize must be True to use this function."
+        )
+
+        if randomize:
+            # domain randomize the bg and grass colour
+            self.road_color = self.np_random.uniform(0, 210, size=3)
+
+            self.bg_color = self.np_random.uniform(0, 210, size=3)
+
+            self.grass_color = np.copy(self.bg_color)
+            idx = self.np_random.integers(3)
+            self.grass_color[idx] += 20
+
+    def _create_track(self):
+        CHECKPOINTS = 12
+
+        # Create checkpoints
+        checkpoints = []
+        for c in range(CHECKPOINTS):
+            noise = self.np_random.uniform(0, 2 * math.pi * 1 / CHECKPOINTS)
+            alpha = 2 * math.pi * c / CHECKPOINTS + noise
+            rad = self.np_random.uniform(TRACK_RAD / 3, TRACK_RAD)
+
+            if c == 0:
+                alpha = 0
+                rad = 1.5 * TRACK_RAD
+            if c == CHECKPOINTS - 1:
+                alpha = 2 * math.pi * c / CHECKPOINTS
+                self.start_alpha = 2 * math.pi * (-0.5) / CHECKPOINTS
+                rad = 1.5 * TRACK_RAD
+
+            checkpoints.append((alpha, rad * math.cos(alpha), rad * math.sin(alpha)))
+        self.road = []
+
+        # Go from one checkpoint to another to create track
+        x, y, beta = 1.5 * TRACK_RAD, 0, 0
+        dest_i = 0
+        laps = 0
+        track = []
+        no_freeze = 2500
+        visited_other_side = False
+        while True:
+            alpha = math.atan2(y, x)
+            if visited_other_side and alpha > 0:
+                laps += 1
+                visited_other_side = False
+            if alpha < 0:
+                visited_other_side = True
+                alpha += 2 * math.pi
+
+            while True:  # Find destination from checkpoints
+                failed = True
+
+                while True:
+                    dest_alpha, dest_x, dest_y = checkpoints[dest_i % len(checkpoints)]
+                    if alpha <= dest_alpha:
+                        failed = False
+                        break
+                    dest_i += 1
+                    if dest_i % len(checkpoints) == 0:
+                        break
+
+                if not failed:
+                    break
+
+                alpha -= 2 * math.pi
+                continue
+
+            r1x = math.cos(beta)
+            r1y = math.sin(beta)
+            p1x = -r1y
+            p1y = r1x
+            dest_dx = dest_x - x  # vector towards destination
+            dest_dy = dest_y - y
+            # destination vector projected on rad:
+            proj = r1x * dest_dx + r1y * dest_dy
+            while beta - alpha > 1.5 * math.pi:
+                beta -= 2 * math.pi
+            while beta - alpha < -1.5 * math.pi:
+                beta += 2 * math.pi
+            prev_beta = beta
+            proj *= SCALE
+            if proj > 0.3:
+                beta -= min(TRACK_TURN_RATE, abs(0.001 * proj))
+            if proj < -0.3:
+                beta += min(TRACK_TURN_RATE, abs(0.001 * proj))
+            x += p1x * TRACK_DETAIL_STEP
+            y += p1y * TRACK_DETAIL_STEP
+            track.append((alpha, prev_beta * 0.5 + beta * 0.5, x, y))
+            if laps > 4:
+                break
+            no_freeze -= 1
+            if no_freeze == 0:
+                break
+
+        # Find closed loop range i1..i2, first loop should be ignored, second is OK
+        i1, i2 = -1, -1
+        i = len(track)
+        while True:
+            i -= 1
+            if i == 0:
+                return False  # Failed
+            pass_through_start = (
+                track[i][0] > self.start_alpha and track[i - 1][0] <= self.start_alpha
+            )
+            if pass_through_start and i2 == -1:
+                i2 = i
+            elif pass_through_start and i1 == -1:
+                i1 = i
+                break
+        if self.verbose:
+            print(f"Track generation: {i1}..{i2} -> {i2 - i1}-tiles track")
+        assert i1 != -1
+        assert i2 != -1
+
+        track = track[i1 : i2 - 1]
+
+        first_beta = track[0][1]
+        first_perp_x = math.cos(first_beta)
+        first_perp_y = math.sin(first_beta)
+        # Length of perpendicular jump to put together head and tail
+        well_glued_together = np.sqrt(
+            np.square(first_perp_x * (track[0][2] - track[-1][2]))
+            + np.square(first_perp_y * (track[0][3] - track[-1][3]))
+        )
+        if well_glued_together > TRACK_DETAIL_STEP:
+            return False
+
+        # Red-white border on hard turns
+        border = [False] * len(track)
+        for i in range(len(track)):
+            good = True
+            oneside = 0
+            for neg in range(BORDER_MIN_COUNT):
+                beta1 = track[i - neg - 0][1]
+                beta2 = track[i - neg - 1][1]
+                good &= abs(beta1 - beta2) > TRACK_TURN_RATE * 0.2
+                oneside += np.sign(beta1 - beta2)
+            good &= abs(oneside) == BORDER_MIN_COUNT
+            border[i] = good
+        for i in range(len(track)):
+            for neg in range(BORDER_MIN_COUNT):
+                border[i - neg] |= border[i]
+
+        # Create tiles
+        for i in range(len(track)):
+            alpha1, beta1, x1, y1 = track[i]
+            alpha2, beta2, x2, y2 = track[i - 1]
+            road1_l = (
+                x1 - TRACK_WIDTH * math.cos(beta1),
+                y1 - TRACK_WIDTH * math.sin(beta1),
+            )
+            road1_r = (
+                x1 + TRACK_WIDTH * math.cos(beta1),
+                y1 + TRACK_WIDTH * math.sin(beta1),
+            )
+            road2_l = (
+                x2 - TRACK_WIDTH * math.cos(beta2),
+                y2 - TRACK_WIDTH * math.sin(beta2),
+            )
+            road2_r = (
+                x2 + TRACK_WIDTH * math.cos(beta2),
+                y2 + TRACK_WIDTH * math.sin(beta2),
+            )
+            vertices = [road1_l, road1_r, road2_r, road2_l]
+            self.fd_tile.shape.vertices = vertices
+            t = self.world.CreateStaticBody(fixtures=self.fd_tile)
+            t.userData = t
+            c = 0.01 * (i % 3) * 255
+            t.color = self.road_color + c
+            t.road_visited = False
+            t.road_friction = 1.0
+            t.idx = i
+            t.fixtures[0].sensor = True
+            self.road_poly.append(([road1_l, road1_r, road2_r, road2_l], t.color))
+            self.road.append(t)
+            if border[i]:
+                side = np.sign(beta2 - beta1)
+                b1_l = (
+                    x1 + side * TRACK_WIDTH * math.cos(beta1),
+                    y1 + side * TRACK_WIDTH * math.sin(beta1),
+                )
+                b1_r = (
+                    x1 + side * (TRACK_WIDTH + BORDER) * math.cos(beta1),
+                    y1 + side * (TRACK_WIDTH + BORDER) * math.sin(beta1),
+                )
+                b2_l = (
+                    x2 + side * TRACK_WIDTH * math.cos(beta2),
+                    y2 + side * TRACK_WIDTH * math.sin(beta2),
+                )
+                b2_r = (
+                    x2 + side * (TRACK_WIDTH + BORDER) * math.cos(beta2),
+                    y2 + side * (TRACK_WIDTH + BORDER) * math.sin(beta2),
+                )
+                self.road_poly.append(
+                    (
+                        [b1_l, b1_r, b2_r, b2_l],
+                        (255, 255, 255) if i % 2 == 0 else (255, 0, 0),
+                    )
+                )
+        self.track = track
+        return True
+
+    def reset(
+        self,
+        *,
+        seed: int | None = None,
+        options: dict | None = None,
+    ):
+        super().reset(seed=seed)
+        self._destroy()
+        self.world.contactListener_bug_workaround = FrictionDetector(
+            self, self.lap_complete_percent
+        )
+        self.world.contactListener = self.world.contactListener_bug_workaround
+        self.reward = 0.0
+        self.prev_reward = 0.0
+        self.tile_visited_count = 0
+        self.t = 0.0
+        self.new_lap = False
+        self.road_poly = []
+
+        if self.domain_randomize:
+            randomize = True
+            if isinstance(options, dict):
+                if "randomize" in options:
+                    randomize = options["randomize"]
+
+            self._reinit_colors(randomize)
+
+        while True:
+            success = self._create_track()
+            if success:
+                break
+            if self.verbose:
+                print(
+                    "retry to generate track (normal if there are not many"
+                    "instances of this message)"
+                )
+        self.car = Car(self.world, *self.track[0][1:4])
+        # compute road edge segments for lidar raycasting
+        self.build_edge_segments()
+
+        if self.render_mode == "human":
+            self.render()
+        return self.step(None)[0], {}
+
+    def step(self, action: np.ndarray | int):
+        assert self.car is not None
+        if action is not None:
+            if self.continuous:
+                action = action.astype(np.float64)
+                self.car.steer(-action[0])
+                self.car.gas(action[1])
+                self.car.brake(action[2])
+            else:
+                if not self.action_space.contains(action):
+                    raise InvalidAction(
+                        f"you passed the invalid action `{action}`. "
+                        f"The supported action_space is `{self.action_space}`"
+                    )
+                self.car.steer(-0.6 * (action == 1) + 0.6 * (action == 2))
+                self.car.gas(0.2 * (action == 3))
+                self.car.brake(0.8 * (action == 4))
+
+        # physics integration with substeps
+        # the RL observation rate (1/FPS seconds per env.step() call) remains the same
+        # inputs are already set above and held constant across all substeps within
+        # the observation step
+        sub_dt = 1.0 / (FPS * PHYSICS_SUB_STEPS)
+        for _ in range(PHYSICS_SUB_STEPS):
+            self.car.step(sub_dt)
+            self.world.Step(sub_dt, 6 * 30, 2 * 30)
+        self.t += 1.0 / FPS
+
+        # "render" the vector observations
+        if self.obs_type == "vector":
+            self.state = self.get_vector_observation()
+        else:
+            self.state = self._render("state_pixels")
+
+        step_reward = 0
+        terminated = False
+        truncated = False
+        info = {}
+        if action is not None:  # First step without action, called from reset()
+            self.reward -= 0.1
+            # We actually don't want to count fuel spent, we want car to be faster.
+            # self.reward -=  10 * self.car.fuel_spent / ENGINE_POWER
+            self.car.fuel_spent = 0.0
+            step_reward = self.reward - self.prev_reward
+            self.prev_reward = self.reward
+            if self.tile_visited_count == len(self.track) or self.new_lap:
+                # Termination due to finishing lap
+                terminated = True
+                info["lap_finished"] = True
+            x, y = self.car.hull.position
+            if abs(x) > PLAYFIELD or abs(y) > PLAYFIELD:
+                terminated = True
+                info["lap_finished"] = False
+                step_reward = -100
+
+        if self.render_mode == "human":
+            self.render()
+        return self.state, step_reward, terminated, truncated, info
+
+
+    # ----- vector observation ----------------------------------------------------------------
+
+    def build_edge_segments(self) -> None:
+        """
+        Compute the list of road edge segments used for lidar raycasting.
+
+        Each road tile is a quad whose four vertices are:
+            [road1_l, road1_r, road2_r, road2_l]
+        The outer edges (boundary between road and grass) are:
+            left edge:  road1_l -> road2_l  (vertices[0] → vertices[3])
+            right edge: road1_r -> road2_r  (vertices[1] → vertices[2])
+
+        We regenerate these directly from self.track (same formula as
+        _create_track) to avoid parsing road_poly which also contains rumble
+        strips.
+        """
+        segments: list[tuple] = []
+        n = len(self.track)
+        for i in range(n):
+            _, beta1, x1, y1 = self.track[i]
+            _, beta2, x2, y2 = self.track[i - 1]
+            cos1, sin1 = math.cos(beta1), math.sin(beta1)
+            cos2, sin2 = math.cos(beta2), math.sin(beta2)
+            left1  = (x1 - TRACK_WIDTH * cos1, y1 - TRACK_WIDTH * sin1)
+            right1 = (x1 + TRACK_WIDTH * cos1, y1 + TRACK_WIDTH * sin1)
+            left2  = (x2 - TRACK_WIDTH * cos2, y2 - TRACK_WIDTH * sin2)
+            right2 = (x2 + TRACK_WIDTH * cos2, y2 + TRACK_WIDTH * sin2)
+            segments.append((left1,  left2))    # left edge
+            segments.append((right1, right2))   # right edge
+        self.edge_segments = segments
+
+    @staticmethod
+    def ray_seg_dist(
+        ox: float, oy: float,   # ray origin
+        dx: float, dy: float,   # ray direction (unit vector)
+        ax: float, ay: float,   # segment start
+        bx: float, by: float,   # segment end
+    ) -> float:
+        """
+        Return the distance along ray to segment AB using Cramer's rule, or math.inf.
+
+        Returns math.inf if parallel or the intersection is outside the ray
+        or outside the segment.
+        """
+        qx, qy = bx - ax, by - ay
+        px, py = ax - ox, ay - oy
+        denom = qx * dy - dx * qy
+        if abs(denom) < 1e-12:
+            return math.inf # ray and segment are parallel
+        t = (qx * py - px * qy) / denom # distance along ray
+        s = (dx * py - px * dy) / denom # distance along segment
+        if t >= 0.0 and 0.0 <= s <= 1.0:
+            return t
+        return math.inf
+
+    # build the vectory observation from lidar and telemetry data
+    def get_vector_observation(self) -> np.ndarray:
+        car  = self.car
+        hull = car.hull
+
+        # ----- lidar -------------------------------------------------------------------
+        # ray directions need to be relative to the environment
+        hull_angle = hull.angle # car direction in world frame (radians)
+        ox, oy = hull.position  # ray origin == car origin
+
+        lidar = np.ones(N_LIDAR_RAYS, dtype=np.float32) # default max range
+
+        for k in range(N_LIDAR_RAYS):
+            ray_angle = hull_angle + LIDAR_ANGLES_RAD[k]
+            dx = -math.sin(ray_angle)    # Box2D forward = GetWorldVector((0,1)) = (-sin θ, cos θ)
+            dy =  math.cos(ray_angle)
+            max_dist = LIDAR_RANGES[k]
+
+            min_t = max_dist
+            for (ax, ay), (bx, by) in self.edge_segments:
+                t = self.ray_seg_dist(ox, oy, dx, dy, ax, ay, bx, by)
+                if t < min_t:
+                    min_t = t
+            lidar[k] = min_t / max_dist # normalise to [0, 1] using per-ray range
+
+        # ----- telemetry ----------------------------------------------------------------
+        # project hull velocity onto car's axes.
+        forward  = hull.GetWorldVector((0, 1))
+        side  = hull.GetWorldVector((1, 0))
+        vel   = hull.linearVelocity
+        v_fwd = forward[0] * vel[0] + forward[1] * vel[1] # longitudinal
+        v_lat = side[0] * vel[0] + side[1] * vel[1] # lateral
+
+        # for theoretically unbounded telemetry, clip to +- 2x the reference value
+        telemetry = np.array([
+            # speed components (both can be negative)
+            np.clip(v_fwd / TELEMETRY_V_REF, -2.0, 2.0),
+            np.clip(v_lat / TELEMETRY_V_REF, -2.0, 2.0),
+            # yaw rate (positive = ccw)
+            np.clip(hull.angularVelocity / TELEMETRY_YAW_REF, -2.0, 2.0),
+            # steering angle (joint angle, +-1 at the hardcoded 0.4 rad limits)
+            np.clip(car.wheels[0].joint.angle / 0.4, -1.0, 1.0),
+            # wheel angular velocities FL, FR, RL, RR
+            np.clip(car.wheels[0].omega / TELEMETRY_W_REF, -2.0, 2.0),
+            np.clip(car.wheels[1].omega / TELEMETRY_W_REF, -2.0, 2.0),
+            np.clip(car.wheels[2].omega / TELEMETRY_W_REF, -2.0, 2.0),
+            np.clip(car.wheels[3].omega / TELEMETRY_W_REF, -2.0, 2.0),
+            # tyre contamination FL, FR, RL, RR [0, 1]
+            car.wheels[0].contamination,
+            car.wheels[1].contamination,
+            car.wheels[2].contamination,
+            car.wheels[3].contamination,
+        ], dtype=np.float32)
+
+        return np.concatenate([lidar, telemetry])
+
+    def render(self):
+        if self.render_mode is None:
+            assert self.spec is not None
+            gym.logger.warn(
+                "You are calling render method without specifying any render mode. "
+                "You can specify the render_mode at initialization, "
+                f'e.g. gym.make("{self.spec.id}", render_mode="rgb_array")'
+            )
+            return
+        else:
+            return self._render(self.render_mode)
+
+    def _render(self, mode: str):
+        assert mode in self.metadata["render_modes"]
+
+        pygame.font.init()
+        if self.screen is None and mode == "human":
+            pygame.init()
+            pygame.display.init()
+            self.screen = pygame.display.set_mode((WINDOW_W, WINDOW_H))
+        if self.clock is None:
+            self.clock = pygame.time.Clock()
+
+        if "t" not in self.__dict__:
+            return  # reset() not called yet
+
+        self.surf = pygame.Surface((WINDOW_W, WINDOW_H))
+
+        assert self.car is not None
+        # computing transformations
+        angle = -self.car.hull.angle
+        # Animating first second zoom.
+        zoom = 0.1 * SCALE * max(1 - self.t, 0) + ZOOM * SCALE * min(self.t, 1)
+        scroll_x = -(self.car.hull.position[0]) * zoom
+        scroll_y = -(self.car.hull.position[1]) * zoom
+        trans = pygame.math.Vector2((scroll_x, scroll_y)).rotate_rad(angle)
+        trans = (WINDOW_W / 2 + trans[0], WINDOW_H / 4 + trans[1])
+
+        self._render_road(zoom, trans, angle)
+        self.car.draw(
+            self.surf,
+            zoom,
+            trans,
+            angle,
+            mode not in ["state_pixels_list", "state_pixels"],
+        )
+
+        # draw lidar rays overlay before the Y-flip so it is on the same coordinate system as the car
+        # skip for state_pixels / state_pixels_list so the RL pixel observations are not messed up by the overlay
+        if self.render_lidar and mode not in ("state_pixels", "state_pixels_list"):
+            self._render_lidar(zoom, trans, angle)
+
+        self.surf = pygame.transform.flip(self.surf, False, True)
+
+        # showing stats
+        self._render_indicators(WINDOW_W, WINDOW_H)
+
+        # reward score display disabled to show the telemetry
+        # font = pygame.font.Font(pygame.font.get_default_font(), 42)
+        # text = font.render(f"{self.reward:04}", True, (255, 255, 255), (0, 0, 0))
+        # text_rect = text.get_rect()
+        # text_rect.center = (60, WINDOW_H - WINDOW_H * 2.5 / 40.0)
+        # self.surf.blit(text, text_rect)
+
+        if mode == "human":
+            pygame.event.pump()
+            self.clock.tick(self.metadata["render_fps"])
+            assert self.screen is not None
+            self.screen.fill(0)
+            self.screen.blit(self.surf, (0, 0))
+            pygame.display.flip()
+        elif mode == "rgb_array":
+            return self._create_image_array(self.surf, (VIDEO_W, VIDEO_H))
+        elif mode == "state_pixels":
+            return self._create_image_array(self.surf, (STATE_W, STATE_H))
+        else:
+            return self.isopen
+
+    def _render_lidar(self, zoom: float, trans: tuple, angle: float) -> None:
+        """
+        Draw all lidar rays onto self.surf.
+
+        Must be called BEFORE pygame.transform.flip()
+        """
+        import pygame.draw
+
+        if not hasattr(self, 'edge_segments') or not self.edge_segments:
+            return # called before reset(), so nothing to draw
+
+        hull = self.car.hull
+        hull_angle = hull.angle
+        ox, oy = hull.position
+
+        # world coordinates to screen pixel coordinates
+        def world_to_screen(wx: float, wy: float) -> tuple[int, int]:
+            p = pygame.math.Vector2(wx, wy).rotate_rad(angle)
+            return (int(p[0] * zoom + trans[0]), int(p[1] * zoom + trans[1]))
+
+        origin_px = world_to_screen(ox, oy)
+
+        for k in range(N_LIDAR_RAYS):
+            ray_angle = hull_angle + LIDAR_ANGLES_RAD[k]
+            dx = -math.sin(ray_angle)
+            dy =  math.cos(ray_angle)
+            max_dist = LIDAR_RANGES[k]
+
+            # find closest edge hit along this ray
+            min_t = max_dist
+            for (ax, ay), (bx, by) in self.edge_segments:
+                t = self.ray_seg_dist(ox, oy, dx, dy, ax, ay, bx, by)
+                if t < min_t:
+                    min_t = t
+
+            norm = min_t / max_dist  # 0 = min range, 1 = max range
+
+            # green (far) → red (close)
+            r = int((1.0 - norm) * 255)
+            g = int(norm * 255)
+            b = 0
+            color = (r, g, b)
+
+            hit_px = world_to_screen(ox + dx * min_t, oy + dy * min_t)
+
+            # draw ray line and dot at collision point
+            pygame.draw.line(self.surf, color, origin_px, hit_px, 1)
+            pygame.draw.circle(self.surf, color, hit_px, 3)
+
+    def _render_road(self, zoom, translation, angle):
+        bounds = PLAYFIELD
+        field = [
+            (bounds, bounds),
+            (bounds, -bounds),
+            (-bounds, -bounds),
+            (-bounds, bounds),
+        ]
+
+        # draw background
+        self._draw_colored_polygon(
+            self.surf, field, self.bg_color, zoom, translation, angle, clip=False
+        )
+
+        # draw grass patches
+        grass = []
+        for x in range(-20, 20, 2):
+            for y in range(-20, 20, 2):
+                grass.append(
+                    [
+                        (GRASS_DIM * x + GRASS_DIM, GRASS_DIM * y + 0),
+                        (GRASS_DIM * x + 0, GRASS_DIM * y + 0),
+                        (GRASS_DIM * x + 0, GRASS_DIM * y + GRASS_DIM),
+                        (GRASS_DIM * x + GRASS_DIM, GRASS_DIM * y + GRASS_DIM),
+                    ]
+                )
+        for poly in grass:
+            self._draw_colored_polygon(
+                self.surf, poly, self.grass_color, zoom, translation, angle
+            )
+
+        # draw road
+        for poly, color in self.road_poly:
+            # converting to pixel coordinates
+            poly = [(p[0], p[1]) for p in poly]
+            color = [int(c) for c in color]
+            self._draw_colored_polygon(self.surf, poly, color, zoom, translation, angle)
+
+    def _render_indicators(self, W, H):
+        s = W / 40.0
+        h = H / 40.0
+        color = (0, 0, 0)
+        polygon = [(W, H), (W, H - 5 * h), (0, H - 5 * h), (0, H)]
+        pygame.draw.polygon(self.surf, color=color, points=polygon)
+
+        def vertical_ind(place, val):
+            return [
+                (place * s, H - (h + h * val)),
+                ((place + 1) * s, H - (h + h * val)),
+                ((place + 1) * s, H - h),
+                ((place + 0) * s, H - h),
+            ]
+
+        def horiz_ind(place, val):
+            return [
+                ((place + 0) * s, H - 4 * h),
+                ((place + val) * s, H - 4 * h),
+                ((place + val) * s, H - 2 * h),
+                ((place + 0) * s, H - 2 * h),
+            ]
+
+        assert self.car is not None
+        true_speed = np.sqrt(
+            np.square(self.car.hull.linearVelocity[0])
+            + np.square(self.car.hull.linearVelocity[1])
+        )
+
+        # simple wrapper to render if the indicator value is above a threshold
+        def render_if_min(value, points, color):
+            if abs(value) > 1e-4:
+                pygame.draw.polygon(self.surf, points=points, color=color)
+
+        render_if_min(true_speed, vertical_ind(5, 0.02 * true_speed), (255, 255, 255))
+
+        # ABS sensors
+
+        render_if_min(
+            self.car.wheels[0].omega,
+            vertical_ind(7, 0.01 * self.car.wheels[0].omega),
+            (0, 0, 255),
+        )
+        render_if_min(
+            self.car.wheels[1].omega,
+            vertical_ind(8, 0.01 * self.car.wheels[1].omega),
+            (0, 0, 255),
+        )
+        render_if_min(
+            self.car.wheels[2].omega,
+            vertical_ind(9, 0.01 * self.car.wheels[2].omega),
+            (51, 0, 255),
+        )
+        render_if_min(
+            self.car.wheels[3].omega,
+            vertical_ind(10, 0.01 * self.car.wheels[3].omega),
+            (51, 0, 255),
+        )
+
+        # tyre contamination bars
+        MUD_BAR_COLOR = (100, 100, 0)
+        for col, wheel_idx in zip((12, 13, 14, 15), (0, 1, 2, 3)):
+            cont = self.car.wheels[wheel_idx].contamination
+            render_if_min(cont, vertical_ind(col, cont * 3.0), MUD_BAR_COLOR)
+
+        render_if_min(
+            self.car.wheels[0].joint.angle,
+            horiz_ind(20, -10.0 * self.car.wheels[0].joint.angle),
+            (0, 255, 0),
+        )
+        render_if_min(
+            self.car.hull.angularVelocity,
+            horiz_ind(30, -0.8 * self.car.hull.angularVelocity),
+            (255, 0, 0),
+        )
+
+    def _draw_colored_polygon(
+        self, surface, poly, color, zoom, translation, angle, clip=True
+    ):
+        poly = [pygame.math.Vector2(c).rotate_rad(angle) for c in poly]
+        poly = [
+            (c[0] * zoom + translation[0], c[1] * zoom + translation[1]) for c in poly
+        ]
+        # This checks if the polygon is out of bounds of the screen, and we skip drawing if so.
+        # Instead of calculating exactly if the polygon and screen overlap,
+        # we simply check if the polygon is in a larger bounding box whose dimension
+        # is greater than the screen by MAX_SHAPE_DIM, which is the maximum
+        # diagonal length of an environment object
+        if not clip or any(
+            (-MAX_SHAPE_DIM <= coord[0] <= WINDOW_W + MAX_SHAPE_DIM)
+            and (-MAX_SHAPE_DIM <= coord[1] <= WINDOW_H + MAX_SHAPE_DIM)
+            for coord in poly
+        ):
+            gfxdraw.aapolygon(self.surf, poly, color)
+            gfxdraw.filled_polygon(self.surf, poly, color)
+
+    def _create_image_array(self, screen, size):
+        scaled_screen = pygame.transform.smoothscale(screen, size)
+        return np.transpose(
+            np.array(pygame.surfarray.pixels3d(scaled_screen)), axes=(1, 0, 2)
+        )
+
+    def close(self):
+        if self.screen is not None:
+            pygame.display.quit()
+            self.isopen = False
+            pygame.quit()
+
+
+if __name__ == "__main__":
+    a = np.array([0.0, 0.0, 0.0])
+
+    def register_input():
+        global quit, restart
+        for event in pygame.event.get():
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_LEFT:
+                    a[0] = -1.0
+                if event.key == pygame.K_RIGHT:
+                    a[0] = +1.0
+                if event.key == pygame.K_UP:
+                    a[1] = +1.0
+                if event.key == pygame.K_DOWN:
+                    a[2] = +0.8  # set 1.0 for wheels to block to zero rotation
+                if event.key == pygame.K_RETURN:
+                    restart = True
+                if event.key == pygame.K_ESCAPE:
+                    quit = True
+
+            if event.type == pygame.KEYUP:
+                if event.key == pygame.K_LEFT:
+                    a[0] = 0
+                if event.key == pygame.K_RIGHT:
+                    a[0] = 0
+                if event.key == pygame.K_UP:
+                    a[1] = 0
+                if event.key == pygame.K_DOWN:
+                    a[2] = 0
+
+            if event.type == pygame.QUIT:
+                quit = True
+
+    env = CarRacingAdvanced(render_mode="human")
+
+    quit = False
+    while not quit:
+        env.reset()
+        total_reward = 0.0
+        steps = 0
+        restart = False
+        while True:
+            register_input()
+            s, r, terminated, truncated, info = env.step(a)
+            total_reward += r
+            if steps % 200 == 0 or terminated or truncated:
+                print("\naction " + str([f"{x:+0.2f}" for x in a]))
+                print(f"step {steps} total_reward {total_reward:+0.2f}")
+            steps += 1
+            if terminated or truncated or restart or quit:
+                break
+    env.close()
+
+```
+
+=== OBSERVATION VECTOR (28 floats, dtype=float32) ===
+Indices [0-15]: 16 lidar rays (body frame, left to right, -90° to +90°)
+    Each value is normalised distance to the nearest track edge [0, 1], range = 50 world-units.
+    Value 1.0 means no edge detected within this ray's max range.
+    All 16 rays span -90° to +90° in the car's body frame.
+Index [16]: forward speed / 80.0 (positive = moving forward)
+Index [17]: lateral speed / 80.0 (positive = sliding right)
+Index [18]: yaw rate / 4.0 (positive = turning left/CCW)
+Index [19]: steering angle / 0.4 (+-1 at joint limits)
+Indices [20-23]: wheel omega FL, FR, RL, RR / 50.0
+Indices [24-27]: tyre contamination FL, FR, RL, RR [0 = clean, 1 = dirty]
+
+=== ACTION SPACE (discrete) ===
+`action` is an int, one of:
+    0 = do nothing
+    1 = steer right
+    2 = steer left
+    3 = gas
+    4 = brake
+Only one of these is active per step; the agent cannot steer and brake simultaneously.
+
+=== FUNCTION SIGNATURE (DO NOT CHANGE) ===
+def compute_reward(
+    obs:          np.ndarray,    # 28-float vector (see above)
+    action,                      # see ACTION SPACE above
+    base_reward:  float,         # tile-visit reward from env (+tile/N per new tile, -0.1/step)
+    car,                         # Car instance; see car_dynamics_advanced.py
+    env,                         # CarRacingAdvanced instance; see car_racing_advanced.py
+) -> tuple[float, dict]:
+    # Returns (total_reward, components)
+    # components: dict[str, float]: named reward terms for reflection logging.
+    ...
+    return total_reward, {"component_name": value}
+
+=== CRITICAL RULES ===
+  1. Return EXACTLY (float, dict). Do NOT return (obs, ...) or anything else.
+  2. Every component value must be a plain Python float, not a numpy scalar.
+  3. You may use numpy (as np), math, car_dynamics_advanced, and car_racing_advanced. Do NOT import anything else.
+  4. Do NOT modify car or env; read only.
+  5. base_reward already includes the -0.1/step time penalty; do NOT add it again.
+  6. The episode does NOT terminate for going off-track during training. Off-track behaviour must be discouraged through the reward signal alone.
+
+
+TASK: Train an agent to complete laps of a randomly generated circuit as fast as possible while staying on the road and driving smoothly.
+
+DEFINITION OF SUCCESS (in order of importance):
+  1. Maximise track completion (primary objective).
+  2. Minimise lap time for completed laps.
+  3. Avoid all-4-wheels-off-road situations (episode terminates early if this persists for 50 steps).
+  4. Drive smoothly (low yaw rate, low steering oscillation).
+
+=== HOW YOUR REWARD FUNCTION IS ACTUALLY GRADED ===
+compute_reward() only shapes the per-step training signal. It is NOT the metric your candidate is ranked by. After training, the resulting policy is evaluated separately on 10 fixed held-out tracks and scored with a fitness formula that your reward function does not control directly:
+
+    fitness = 1.00 * completion
+            - 0.50 * lap_time_norm
+            - 0.30 * off_track_frac
+            - 0.20 * yaw_rate_norm
+
+    completion      = mean fraction of track completed, across 10 eval tracks, in [0,1]
+    lap_time_norm   = mean completed-lap time / 40.0s (= 1.0 if no lap finished)
+    off_track_frac  = fraction of steps with all 4 wheels off-road
+    yaw_rate_norm   = mean |yaw rate| (rad/s) / 2.0
+
+    Maximum possible fitness is 1.00 (perfect completion, instant
+    laps, never off-track, zero yaw rate). Real agents score well below this.
+
+Your job is to shape PPO's learning signal so the trained policy scores as high as possible on THIS formula, not to make compute_reward()'s own return value large. A component you add (e.g. a contamination penalty) only matters if it helps PPO discover a policy that performs well on the criteria above.
+
+HINTS:
+  - The agent uses a DISCRETE action space. Avoid rewards that assume continuous steering values.
+  - Do not over-penalise: if penalties dominate, the agent learns to do nothing.
+  - The episode does NOT terminate for going off-track during training; use the reward signal to discourage it.
+
+
+=== BEST CANDIDATE FROM PREVIOUS GENERATION ===
+── Reflection for elite #1 ──
+=== Candidate 16 | fitness = +0.5403 ===
+
+PERFORMANCE SUMMARY
+  Track completion  : 88.2%  (5/10 laps fully completed)
+  Mean lap time     : 21.4s  (best possible ≈ 2.8s)
+  Off-track fraction: 2.9% of steps (all 4 wheels off road)
+  Mean forward speed: 41.3 m/s  (148.6 km/h)
+  Mean |yaw rate|   : 0.649 rad/s  (ref = 2.0 rad/s)
+
+PER-TRACK BREAKDOWN  (seed | steps | completion | lap_time | off_frac)
+  seed=0       1103 steps     77.7%      DNF    4.5% off
+  seed=7       1084 steps     77.7%      DNF    4.6% off
+  seed=13      1139 steps    100.0%    21.8s    0.0% off
+  seed=42      1176 steps    100.0%    22.4s    0.0% off
+  seed=99       844 steps     73.6%      DNF    5.9% off
+  seed=137     1026 steps    100.0%    19.5s    0.0% off
+  seed=256     1204 steps     79.2%      DNF    4.2% off
+  seed=512      943 steps     73.3%      DNF    5.3% off
+  seed=777     1124 steps    100.0%    21.5s    0.0% off
+  seed=999     1145 steps    100.0%    21.9s    4.4% off
+
+REWARD COMPONENT STATISTICS  (mean ± std per step, averaged across seeds)
+  base_reward                   : +0.7182 ± 1.4768
+  contamination_penalty         : -0.0228 ± 0.0916
+  forward_speed_reward          : +0.3613 ± 0.0532
+  lateral_slide_penalty         : -0.0011 ± 0.0017
+  steering_angle_penalty        : -0.0059 ± 0.0134
+  yaw_rate_penalty              : -0.0162 ± 0.0231
+
+=== MUTATION INSTRUCTIONS ===
+Based on the reflection above, generate an IMPROVED reward function.
+
+Calibrate the SIZE of your changes to how well the previous candidate actually performed (see its completion rate, lap time, off-track fraction, and yaw rate in the reflection above):
+  - If performance is poor (low completion, frequent off-track, many DNFs): larger structural changes are likely needed. Consider adding, removing, or fundamentally re-balancing components, not just nudging coefficients.
+  - If performance is already strong (high completion, little off-track time, smooth driving): prefer small, targeted parameter tuning over large rewrites. The function is likely already close to a good solution, and large changes risk regressing a policy that already works well.
+A small, well-justified tweak is a completely valid response when the previous candidate performed well. Do not change things just to be different.
+
+OUTPUT FORMAT: Respond with ONE Python code block and nothing else. The block must define compute_reward with the exact signature above. Do not include explanations, markdown outside the code block, or multiple blocks.
+
+```python
+import numpy as np
+
+def compute_reward(obs, action, base_reward, car, env):
+    # your implementation here
+    ...
+    return total_reward, {"component": value}
+```
+

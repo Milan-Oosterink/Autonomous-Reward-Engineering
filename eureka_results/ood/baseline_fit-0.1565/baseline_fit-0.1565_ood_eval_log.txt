@@ -1,0 +1,29 @@
+=== OOD Evaluation Log ===
+model      = baseline_fit-0.1565.zip
+ood_env    = car_dynamics_ood.py
+eval_seeds = [0, 7, 13, 42, 99, 137, 256, 512, 777, 999]
+
+────────────────────────────────────────────────────────────
+=== Candidate 0 | fitness = -0.1978 ===
+
+PERFORMANCE SUMMARY
+  Track completion  : 39.0%  (0/10 laps fully completed)
+  Mean lap time     : — (no lap completed)
+  Off-track fraction: 14.9% of steps (all 4 wheels off road)
+  Mean forward speed: 48.2 m/s  (173.5 km/h)
+  Mean |yaw rate|   : 0.429 rad/s  (ref = 2.0 rad/s)
+
+PER-TRACK BREAKDOWN  (seed | steps | completion | lap_time | off_frac)
+  seed=0        354 steps     57.4%      DNF   14.1% off
+  seed=7        358 steps     38.9%      DNF   14.0% off
+  seed=13       376 steps     38.8%      DNF   13.3% off
+  seed=42       241 steps     14.8%      DNF   20.7% off
+  seed=99       463 steps     53.6%      DNF   10.8% off
+  seed=137      500 steps     57.3%      DNF   10.0% off
+  seed=256      423 steps     34.2%      DNF   11.8% off
+  seed=512      464 steps     45.1%      DNF   10.8% off
+  seed=777      404 steps     33.5%      DNF   23.3% off
+  seed=999      252 steps     16.2%      DNF   19.8% off
+
+REWARD COMPONENT STATISTICS  (mean ± std per step, averaged across seeds)
+  (no component data)

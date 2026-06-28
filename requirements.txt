@@ -1,0 +1,6 @@
+stable-baselines3[extra]
+torch
+gymnasium[box2d]
+gymnasium[other]
+google-genai
+tensorboard
